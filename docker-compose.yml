@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: tapat_test
+      POSTGRES_USER: tapat
+      POSTGRES_PASSWORD: tapat
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tapat -d tapat_test"]
+      interval: 2s
+      timeout: 2s
+      retries: 10

@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module';
 import { AppThrottlerGuard } from './common/app-throttler.guard';
 import { DbModule } from './db/db.module';
 import { UsersModule } from './users/users.module';
+import { AuditModule } from './audit/audit.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { UsersModule } from './users/users.module';
     DbModule,
     UsersModule,
     AuthModule,
+    AuditModule,
   ],
   controllers: [AppController],
   providers: [

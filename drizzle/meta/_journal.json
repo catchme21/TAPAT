@@ -22,6 +22,13 @@
       "when": 1796187160971,
       "tag": "0002_strong_sharon_ventura",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796190020325,
+      "tag": "0003_light_morgan_stark",
+      "breakpoints": true
     }
   ]
 }

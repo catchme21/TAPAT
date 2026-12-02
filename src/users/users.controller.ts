@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from '@nestjs/common';
+﻿import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { ADMIN_ROLES, Roles } from '../auth/roles.decorator';
@@ -13,8 +13,8 @@ export class UsersController {
 
   @Post()
   @Roles(...ADMIN_ROLES)
-  create(@Body() dto: CreateUserDto) {
-    return this.users.create(dto);
+  create(@Body() dto: CreateUserDto, @Req() req: any) {
+    return this.users.create(dto, req.user.sub, req.ip);
   }
 
   @Get()
@@ -25,7 +25,11 @@ export class UsersController {
 
   @Patch(':id/status')
   @Roles(...ADMIN_ROLES)
-  setStatus(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateStatusDto) {
-    return this.users.setStatus(id, dto.status);
+  setStatus(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateStatusDto,
+    @Req() req: any,
+  ) {
+    return this.users.setStatus(id, dto.status, req.user.sub, req.ip);
   }
 }

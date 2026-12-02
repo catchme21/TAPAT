@@ -1,4 +1,5 @@
-import { pgTable, pgEnum, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgEnum, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+
 
 export const userRole = pgEnum("user_role", [
   "student",
@@ -21,3 +22,16 @@ export const users = pgTable("users", {
   status: userStatus("status").notNull().default("active"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+export const auditLogs = pgTable("audit_logs", {
+  id: serial("id").primaryKey(),
+  actorId: integer("actor_id").references(() => users.id),
+  action: text("action").notNull(),
+  targetType: text("target_type"),
+  targetId: text("target_id"),
+  success: boolean("success").notNull().default(true),
+  details: jsonb("details"),
+  ip: text("ip"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+

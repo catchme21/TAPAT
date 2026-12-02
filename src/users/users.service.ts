@@ -1,0 +1,99 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { eq } from 'drizzle-orm';
+import * as bcrypt from 'bcryptjs';
+import { DRIZZLE } from '../db/db.module';
+import type { DB } from '../db/db.module';
+import { users } from '../db/schema';
+import { CREATABLE_ROLES, CreateUserDto } from './dto/create-user.dto';
+
+@Injectable()
+export class UsersService {
+  constructor(@Inject(DRIZZLE) private readonly db: DB) {}
+
+  async findByIdentifier(identifier: string) {
+    const where = identifier.includes('@')
+      ? eq(users.email, identifier.trim().toLowerCase())
+      : eq(users.studentId, identifier.trim());
+    const [user] = await this.db.select().from(users).where(where).limit(1);
+    return user;
+  }
+
+  async findById(id: number) {
+    const [user] = await this.db.select().from(users).where(eq(users.id, id)).limit(1);
+    return user;
+  }
+
+  async findAll() {
+    return this.db
+      .select({
+        id: users.id,
+        studentId: users.studentId,
+        fullName: users.fullName,
+        email: users.email,
+        role: users.role,
+        status: users.status,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .orderBy(users.createdAt);
+  }
+
+  async create(dto: CreateUserDto) {
+    // Second line of defense: only student and officer accounts are created here.
+    if (!CREATABLE_ROLES.includes(dto.role)) {
+      throw new BadRequestException('Only student and officer accounts can be created');
+    }
+    const passwordHash = await bcrypt.hash(dto.password, 12);
+    try {
+      const [created] = await this.db
+        .insert(users)
+        .values({
+          studentId: dto.studentId.trim(),
+          fullName: dto.fullName.trim(),
+          email: dto.email.trim().toLowerCase(),
+          role: dto.role,
+          passwordHash,
+        })
+        .returning({
+          id: users.id,
+          studentId: users.studentId,
+          fullName: users.fullName,
+          email: users.email,
+          role: users.role,
+          status: users.status,
+          createdAt: users.createdAt,
+        });
+      return created;
+    } catch (e: any) {
+      const code = e?.code ?? e?.cause?.code;
+      if (code === '23505') {
+        throw new ConflictException('Student ID or email already exists');
+      }
+      throw e;
+    }
+  }
+
+  async setStatus(id: number, status: 'active' | 'inactive') {
+    const target = await this.findById(id);
+    if (!target) throw new NotFoundException('User not found');
+    if (!(CREATABLE_ROLES as readonly string[]).includes(target.role)) {
+      throw new ForbiddenException('Only student and officer accounts can be changed here');
+    }
+    await this.db.update(users).set({ status }).where(eq(users.id, id));
+    return { id, status };
+  }
+
+  async updatePasswordHash(id: number, passwordHash: string) {
+    await this.db
+      .update(users)
+      .set({ passwordHash, passwordChangedAt: new Date() })
+      .where(eq(users.id, id));
+  }
+}

@@ -15,6 +15,13 @@
       "when": 1796123965785,
       "tag": "0001_salty_shard",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796187160971,
+      "tag": "0002_strong_sharon_ventura",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+﻿import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../users/users.service';
 
@@ -29,7 +29,12 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException();
     }
 
-    req.user = { sub: user.id, role: user.role }; // role comes from the database
+    // A temporary password only allows changing the password, nothing else.
+    if (user.mustChangePassword && req.path !== '/auth/change-password') {
+      throw new ForbiddenException('PASSWORD_CHANGE_REQUIRED');
+    }
+
+    req.user = { sub: user.id, role: user.role };
     return true;
   }
 }

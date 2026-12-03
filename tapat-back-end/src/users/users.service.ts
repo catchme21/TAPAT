@@ -1,4 +1,4 @@
-import {
+﻿import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -8,11 +8,18 @@ import {
 } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import * as bcrypt from 'bcryptjs';
+import { randomBytes } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { DRIZZLE } from '../db/db.module';
 import type { DB } from '../db/db.module';
 import { users } from '../db/schema';
 import { CREATABLE_ROLES, CreateUserDto } from './dto/create-user.dto';
+
+function generateTemporaryPassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const bytes = randomBytes(12);
+  return Array.from(bytes, (b) => chars[b % chars.length]).join('') + '#7';
+}
 
 @Injectable()
 export class UsersService {
@@ -50,9 +57,9 @@ export class UsersService {
   }
 
   async create(dto: CreateUserDto, actorId: number, ip?: string) {
-    // Second line of defense: only student and officer accounts are created here.
+    // Second line of defense: only these roles are created here.
     if (!CREATABLE_ROLES.includes(dto.role)) {
-      throw new BadRequestException('Only student and officer accounts can be created');
+      throw new BadRequestException('Only student, instructor and officer accounts can be created');
     }
     const passwordHash = await bcrypt.hash(dto.password, 12);
     try {
@@ -64,6 +71,7 @@ export class UsersService {
           email: dto.email.trim().toLowerCase(),
           role: dto.role,
           passwordHash,
+          mustChangePassword: true, // the admin knows the first password, so it must be replaced
         })
         .returning({
           id: users.id,
@@ -103,7 +111,7 @@ export class UsersService {
     const target = await this.findById(id);
     if (!target) throw new NotFoundException('User not found');
     if (!(CREATABLE_ROLES as readonly string[]).includes(target.role)) {
-      throw new ForbiddenException('Only student and officer accounts can be changed here');
+      throw new ForbiddenException('Only student, instructor and officer accounts can be changed here');
     }
     await this.db.update(users).set({ status }).where(eq(users.id, id));
     await this.audit.log({
@@ -117,10 +125,32 @@ export class UsersService {
     return { id, status };
   }
 
+  async adminResetPassword(id: number, actorId: number, ip?: string) {
+    const target = await this.findById(id);
+    if (!target) throw new NotFoundException('User not found');
+    if (!(CREATABLE_ROLES as readonly string[]).includes(target.role)) {
+      throw new ForbiddenException('Only student, instructor and officer passwords can be reset here');
+    }
+    const temporaryPassword = generateTemporaryPassword();
+    const passwordHash = await bcrypt.hash(temporaryPassword, 12);
+    await this.db
+      .update(users)
+      .set({ passwordHash, passwordChangedAt: new Date(), mustChangePassword: true })
+      .where(eq(users.id, id));
+    await this.audit.log({
+      actorId,
+      action: 'password_reset_by_admin',
+      targetType: 'user',
+      targetId: String(id),
+      ip,
+    });
+    return { temporaryPassword };
+  }
+
   async updatePasswordHash(id: number, passwordHash: string) {
     await this.db
       .update(users)
-      .set({ passwordHash, passwordChangedAt: new Date() })
+      .set({ passwordHash, passwordChangedAt: new Date(), mustChangePassword: false })
       .where(eq(users.id, id));
   }
 }

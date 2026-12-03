@@ -107,6 +107,16 @@ export default function Users() {
     }
   }
 
+  async function resetPw(u: UserRow) {
+    if (!window.confirm(`Reset the password of ${u.fullName}? A new temporary password will be created.`)) return
+    try {
+      const res = await api<{ temporaryPassword: string }>(`/users/${u.id}/reset-password`, { method: 'POST' })
+      setNotice(`Temporary password for ${u.fullName}: ${res.temporaryPassword} (copy it now). They must change it at next sign-in.`)
+    } catch (err) {
+      setError(msg(err))
+    }
+  }
+
   const input = 'h-11 w-full rounded-lg border border-slate-300 bg-white px-3 outline-none focus:ring-2 focus:ring-brand'
   const label = 'mb-1 block text-xs font-bold uppercase tracking-wide text-brand'
   const idLabel = form.role === 'instructor' ? 'Employee ID' : 'Student ID'
@@ -233,7 +243,7 @@ export default function Users() {
                       </span>
                     </td>
                     <td className="pr-4 text-slate-500">{new Date(u.createdAt).toLocaleDateString()}</td>
-                    <td className="text-right">
+                    <td className="text-right">{MANAGEABLE.has(u.role) && (<button onClick={() => resetPw(u)} className="mr-2 rounded-lg border border-brand px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white">Reset password</button>)}
                       {MANAGEABLE.has(u.role) ? (
                         <button onClick={() => toggle(u)} className={`rounded-lg px-3 py-1 text-xs font-bold ${u.status === 'active' ? 'bg-danger text-white' : 'bg-brand text-white'}`}>
                           {u.status === 'active' ? 'Deactivate' : 'Activate'}
@@ -257,3 +267,4 @@ export default function Users() {
     </div>
   )
 }
+

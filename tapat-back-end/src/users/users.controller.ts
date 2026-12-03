@@ -32,4 +32,10 @@ export class UsersController {
   ) {
     return this.users.setStatus(id, dto.status, req.user.sub, req.ip);
   }
+
+  @Post(':id/reset-password')
+  @Roles(...ADMIN_ROLES)
+  resetPassword(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.users.adminResetPassword(id, req.user.sub, req.ip);
+  }
 }

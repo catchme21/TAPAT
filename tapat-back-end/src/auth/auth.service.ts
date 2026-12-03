@@ -37,7 +37,13 @@ export class AuthService {
     const accessToken = await this.jwt.signAsync({ sub: user.id, role: user.role });
     return {
       accessToken,
-      user: { id: user.id, studentId: user.studentId, fullName: user.fullName, role: user.role },
+      user: {
+        id: user.id,
+        studentId: user.studentId,
+        fullName: user.fullName,
+        role: user.role,
+        mustChangePassword: user.mustChangePassword,
+      },
     };
   }
 

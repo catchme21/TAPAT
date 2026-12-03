@@ -1,5 +1,4 @@
-import { boolean, integer, jsonb, pgEnum, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
-
+﻿import { boolean, integer, jsonb, pgEnum, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
 
 export const userRole = pgEnum("user_role", [
   "student",
@@ -19,6 +18,7 @@ export const users = pgTable("users", {
   role: userRole("role").notNull(),
   passwordHash: text("password_hash").notNull(),
   passwordChangedAt: timestamp("password_changed_at").defaultNow().notNull(),
+  mustChangePassword: boolean("must_change_password").notNull().default(false),
   status: userStatus("status").notNull().default("active"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

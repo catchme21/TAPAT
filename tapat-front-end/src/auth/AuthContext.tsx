@@ -3,6 +3,7 @@ import { api, setToken, setUnauthorizedHandler } from '../lib/api'
 import type { Role } from './roles'
 
 export interface SessionUser {
+  mustChangePassword?: boolean
   id: number
   studentId: string
   fullName: string
@@ -83,3 +84,4 @@ export function useAuth() {
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider')
   return ctx
 }
+

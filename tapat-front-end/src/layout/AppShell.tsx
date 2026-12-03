@@ -32,9 +32,14 @@ export default function AppShell() {
   return (
     <div className="flex min-h-screen">
       <aside className="flex w-64 shrink-0 flex-col bg-sidebar text-white">
-        <div className="border-b border-white/10 px-5 py-5">
-          <div className="text-3xl font-extrabold tracking-wider">TAPAT</div>
-          <div className="text-[11px] text-emerald-300">Naga College Foundation, Inc. • CCS</div>
+        <div className="flex items-center gap-3 px-5 pt-6 pb-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white p-1.5">
+            <img src="/tapat-logo-transparent.png" alt="TAPAT logo" className="h-full w-full object-contain" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-extrabold leading-tight tracking-widest text-white">TAPAT</h1>
+            <p className="text-[11px] text-emerald-300">Naga College Foundation, Inc. • CCS</p>
+          </div>
         </div>
         <div className="m-4 rounded-xl border border-emerald-700 bg-brand-dark p-4">
           <div className="flex items-center gap-3">
@@ -59,8 +64,7 @@ export default function AppShell() {
               to={item.to}
               end={item.to === '/app'}
               className={({ isActive }) =>
-                `rounded-lg border px-4 py-3 text-sm font-semibold ${
-                  isActive ? 'border-accent bg-brand-dark text-white' : 'border-white/10 text-white/90 hover:bg-white/5'
+                `rounded-lg border px-4 py-3 text-sm font-semibold ${isActive ? 'border-accent bg-brand-dark text-white' : 'border-white/10 text-white/90 hover:bg-white/5'
                 }`
               }
             >

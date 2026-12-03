@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthContext'
 import { api } from '../lib/api'
 
 export default function ChangePassword() {
-  const { logout } = useAuth()
+  const { user, logout } = useAuth()
   const navigate = useNavigate()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
@@ -39,6 +39,7 @@ export default function ChangePassword() {
     <form onSubmit={onSubmit} className="max-w-md rounded-2xl bg-white p-6 shadow">
       <h2 className="text-xl font-extrabold text-brand">Set a new password</h2>
       <p className="mb-5 text-sm text-slate-600">Use a password you have not used before.</p>
+      {user?.mustChangePassword && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">You must set a new password before you can continue.</p>}
       <label className="mb-1 block text-sm font-bold text-brand">Current password</label>
       <input type="password" className={`${input} mb-4`} value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
       <label className="mb-1 block text-sm font-bold text-brand">New password</label>
@@ -52,4 +53,5 @@ export default function ChangePassword() {
     </form>
   )
 }
+
 

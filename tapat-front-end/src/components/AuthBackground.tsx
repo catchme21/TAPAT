@@ -7,7 +7,6 @@ export default function AuthBackground({ children, large = false }: { children: 
       className="relative min-h-screen"
       style={{ background: "url('/tapat-bg.png') center/cover no-repeat, linear-gradient(160deg, #cfe3d6, #e8f1ec)" }}
     >
-      <div className="absolute inset-0 bg-white/55 backdrop-blur-sm" />
       <div className="relative z-10 flex min-h-screen flex-col items-center px-4 pt-12">
         {logoOk ? (
           <img

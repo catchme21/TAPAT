@@ -43,6 +43,13 @@
       "when": 1796285611132,
       "tag": "0005_sparkling_maverick",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796287325086,
+      "tag": "0006_chemical_beast",
+      "breakpoints": true
     }
   ]
 }

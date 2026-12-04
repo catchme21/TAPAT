@@ -1,6 +1,6 @@
 ﻿import { IsEmail, IsIn, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
 
-export const CREATABLE_ROLES = ['student', 'instructor', 'officer'] as const;
+export const CREATABLE_ROLES = ['student', 'instructor', 'officer', 'admin_dean'] as const;
 export type CreatableRole = (typeof CREATABLE_ROLES)[number];
 
 export class CreateUserDto {
@@ -19,3 +19,4 @@ export class CreateUserDto {
   @IsIn(CREATABLE_ROLES)
   role: CreatableRole;
 }
+

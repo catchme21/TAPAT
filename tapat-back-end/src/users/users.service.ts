@@ -59,7 +59,7 @@ export class UsersService {
   async create(dto: CreateUserDto, actorId: number, ip?: string) {
     // Second line of defense: only these roles are created here.
     if (!CREATABLE_ROLES.includes(dto.role)) {
-      throw new BadRequestException('Only student, instructor and officer accounts can be created');
+      throw new BadRequestException('Only student, instructor, officer and Dean accounts can be created');
     }
     const passwordHash = await bcrypt.hash(dto.password, 12);
     try {
@@ -111,7 +111,7 @@ export class UsersService {
     const target = await this.findById(id);
     if (!target) throw new NotFoundException('User not found');
     if (!(CREATABLE_ROLES as readonly string[]).includes(target.role)) {
-      throw new ForbiddenException('Only student, instructor and officer accounts can be changed here');
+      throw new ForbiddenException('Only student, instructor, officer and Dean accounts can be changed here');
     }
     await this.db.update(users).set({ status }).where(eq(users.id, id));
     await this.audit.log({
@@ -129,7 +129,7 @@ export class UsersService {
     const target = await this.findById(id);
     if (!target) throw new NotFoundException('User not found');
     if (!(CREATABLE_ROLES as readonly string[]).includes(target.role)) {
-      throw new ForbiddenException('Only student, instructor and officer passwords can be reset here');
+      throw new ForbiddenException('Only student, instructor, officer and Dean passwords can be reset here');
     }
     const temporaryPassword = generateTemporaryPassword();
     const passwordHash = await bcrypt.hash(temporaryPassword, 12);
@@ -154,3 +154,4 @@ export class UsersService {
       .where(eq(users.id, id));
   }
 }
+

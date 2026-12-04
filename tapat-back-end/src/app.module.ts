@@ -4,11 +4,12 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AppThrottlerGuard } from './common/app-throttler.guard';
 import { DbModule } from './db/db.module';
+import { ProjectsModule } from './projects/projects.module';
 import { UsersModule } from './users/users.module';
-import { AuditModule } from './audit/audit.module';
 
 @Module({
   imports: [
@@ -18,12 +19,9 @@ import { AuditModule } from './audit/audit.module';
     UsersModule,
     AuthModule,
     AuditModule,
+    ProjectsModule,
   ],
   controllers: [AppController],
-  providers: [
-    AppService,
-    { provide: APP_GUARD, useClass: AppThrottlerGuard },
-  ],
+  providers: [AppService, { provide: APP_GUARD, useClass: AppThrottlerGuard }],
 })
 export class AppModule {}
-

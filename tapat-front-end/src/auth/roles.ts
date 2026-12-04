@@ -34,6 +34,6 @@ export const NAV: Record<Role, NavItem[]> = {
   student: [OVERVIEW, PROJECTS, RECORDS, VOICE, EVENTS, AUDIT],
   officer: [OVERVIEW, PROJECTS, RECORDS, VOICE, EVENTS, AUDIT],
   instructor: [OVERVIEW, PROJECTS, VOICE, EVENTS, AUDIT],
-  admin_dean: [OVERVIEW, PROJECTS, VOICE, EVENTS, AUDIT, USERS],
-  system_admin: [OVERVIEW, PROJECTS, VOICE, EVENTS, AUDIT, USERS],
+  admin_dean: [OVERVIEW, PROJECTS, VOICE, EVENTS, AUDIT], // the Dean cannot manage users
+  system_admin: [USERS], // the System Administrator only manages accounts and roles
 }

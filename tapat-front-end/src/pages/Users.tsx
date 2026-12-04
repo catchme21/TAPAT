@@ -12,7 +12,7 @@ interface UserRow {
   createdAt: string
 }
 
-const CREATABLE: Role[] = ['student', 'instructor', 'officer']
+const CREATABLE: Role[] = ['student', 'instructor', 'officer', 'admin_dean']
 const MANAGEABLE = new Set<Role>(CREATABLE)
 
 interface FormState {
@@ -119,7 +119,7 @@ export default function Users() {
 
   const input = 'h-11 w-full rounded-lg border border-slate-300 bg-white px-3 outline-none focus:ring-2 focus:ring-brand'
   const label = 'mb-1 block text-xs font-bold uppercase tracking-wide text-brand'
-  const idLabel = form.role === 'instructor' ? 'Employee ID' : 'Student ID'
+  const idLabel = form.role === 'instructor' || form.role === 'admin_dean' ? 'Employee ID' : 'Student ID'
 
   return (
     <div className="space-y-6">
@@ -267,4 +267,5 @@ export default function Users() {
     </div>
   )
 }
+
 

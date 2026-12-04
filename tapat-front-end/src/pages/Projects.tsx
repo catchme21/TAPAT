@@ -1,4 +1,5 @@
 ﻿import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import ExpenseForm from '../components/ExpenseForm'
 import ProjectDetail from '../components/ProjectDetail'
 import ProjectForm from '../components/ProjectForm'
@@ -35,7 +36,9 @@ export default function Projects() {
   const [saf, setSaf] = useState<SafSummary | null>(null)
   const [sy, setSy] = useState(currentSchoolYear())
   const [filter, setFilter] = useState<'all' | ProjectStatus>('all')
-  const [modal, setModal] = useState<ModalState>(null)
+  const [params] = useSearchParams()
+  const openId = Number(params.get('open'))
+  const [modal, setModal] = useState<ModalState>(openId ? { type: 'detail', id: openId } : null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -285,4 +288,5 @@ export default function Projects() {
     </div>
   )
 }
+
 

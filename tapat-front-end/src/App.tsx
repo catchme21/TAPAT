@@ -6,7 +6,8 @@ import AppShell from './layout/AppShell'
 import ChangePassword from './pages/ChangePassword'
 import ForgotPassword from './pages/ForgotPassword'
 import Onboarding from './pages/Onboarding'
-import { Overview, Placeholder } from './pages/Placeholders'
+import Overview from './pages/Overview'
+import { Placeholder } from './pages/Placeholders'
 import Projects from './pages/Projects'
 import SignIn from './pages/SignIn'
 import Users from './pages/Users'
@@ -46,3 +47,4 @@ export default function App() {
     </Routes>
   )
 }
+

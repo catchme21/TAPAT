@@ -274,7 +274,20 @@ export class ProjectsService {
     const items = mergeDeliverables(p.deliverables, dto.items, isAdmin(actor));
     if (items.length === 0) throw new BadRequestException('A project needs at least one requirement');
     await this.db.update(projects).set({ deliverables: items, updatedAt: new Date() }).where(eq(projects.id, id));
-    await this.log(actor, 'deliverables_updated', 'project', id, { done: items.filter((d) => d.done).length, total: items.length }, ip);
+    const before = new Map(p.deliverables.map((d) => [d.id, d]));
+    const added = items.filter((d) => !before.has(d.id)).map((d) => d.label);
+    const removed = p.deliverables.filter((d) => !items.some((i) => i.id === d.id)).map((d) => d.label);
+    const renamed = items
+      .filter((d) => before.has(d.id) && before.get(d.id)!.label !== d.label)
+      .map((d) => ({ from: before.get(d.id)!.label, to: d.label }));
+    await this.log(
+      actor,
+      'deliverables_updated',
+      'project',
+      id,
+      { done: items.filter((d) => d.done).length, total: items.length, added, removed, renamed },
+      ip,
+    );
     return { deliverables: items };
   }
 
@@ -373,3 +386,4 @@ export class ProjectsService {
     return this.saf(dto.schoolYear);
   }
 }
+

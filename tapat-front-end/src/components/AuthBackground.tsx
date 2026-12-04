@@ -12,7 +12,7 @@ export default function AuthBackground({ children, large = false }: { children: 
           <img
             src="/tapat-logo-transparent.png"
             alt="TAPAT"
-            className={large ? 'h-72' : 'h-56'}
+            className={large ? 'h-48 sm:h-72' : 'h-36 sm:h-56'}
             onError={() => setLogoOk(false)}
           />
         ) : (
@@ -23,3 +23,4 @@ export default function AuthBackground({ children, large = false }: { children: 
     </div>
   )
 }
+

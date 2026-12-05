@@ -14,7 +14,7 @@ export const LockIcon = () => (
 )
 
 export const BackIcon = () => (
-  <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+  <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#000000" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="12" cy="12" r="10" />
     <path d="M13 8l-4 4 4 4M9 12h7" />
   </svg>

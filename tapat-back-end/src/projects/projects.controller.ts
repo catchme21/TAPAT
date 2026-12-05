@@ -50,6 +50,12 @@ export class ProjectsController {
     return this.svc.review(id, dto, req.user, req.ip);
   }
 
+  @Post('projects/:id/reopen')
+  @Roles(...DEAN_ROLES)
+  reopen(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.svc.reopen(id, req.user, req.ip);
+  }
+
   @Post('projects/:id/complete')
   @Roles(...DEAN_ROLES)
   complete(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
@@ -92,3 +98,4 @@ export class ProjectsController {
     return this.svc.setSaf(dto, req.user, req.ip);
   }
 }
+

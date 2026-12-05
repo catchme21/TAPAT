@@ -31,7 +31,7 @@ const OVERVIEW_ACTIONS = [
 ];
 
 const LEDGER_GROUPS: Record<string, string[]> = {
-  projects: ['project_submitted', 'project_accepted', 'project_rejected', 'project_completed'],
+  projects: ['project_submitted', 'project_accepted', 'project_rejected', 'project_reopened', 'project_completed'],
   expenses: ['expense_recorded', 'expense_voided'],
   requirements: ['deliverables_updated'],
   saf: ['saf_allocation_set'],
@@ -169,6 +169,10 @@ export class OverviewService {
           label = 'PROJECT REJECTED';
           text = titleOf(Number(l.targetId));
           break;
+        case 'project_reopened':
+          label = 'PROJECT REOPENED';
+          text = `${titleOf(Number(l.targetId))} was sent back to review`;
+          break;
         case 'project_completed':
           label = 'PROJECT COMPLETED';
           text = titleOf(Number(l.targetId));
@@ -203,3 +207,4 @@ export class OverviewService {
     return { items, hasMore };
   }
 }
+

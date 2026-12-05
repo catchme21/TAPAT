@@ -261,6 +261,17 @@ export class ProjectsService {
     return { id, status: 'ongoing' };
   }
 
+  async reopen(id: number, actor: Actor, ip?: string) {
+    const p = await this.get(id);
+    if (p.status !== 'rejected') throw new BadRequestException('Only rejected projects can be reopened');
+    await this.db
+      .update(projects)
+      .set({ status: 'under_review', remarks: null, reviewedBy: null, reviewedAt: null, updatedAt: new Date() })
+      .where(eq(projects.id, id));
+    await this.log(actor, 'project_reopened', 'project', id, undefined, ip);
+    return { id, status: 'under_review' };
+  }
+
   async complete(id: number, actor: Actor, ip?: string) {
     const p = await this.get(id);
     if (p.status !== 'ongoing') throw new BadRequestException('Only ongoing projects can be marked completed');
@@ -386,4 +397,5 @@ export class ProjectsService {
     return this.saf(dto.schoolYear);
   }
 }
+
 

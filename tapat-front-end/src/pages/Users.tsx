@@ -1,4 +1,5 @@
 ﻿import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import Modal from '../components/Modal'
 import { api } from '../lib/api'
 import { ROLE_LABEL, type Role } from '../auth/roles'
 
@@ -43,6 +44,10 @@ export default function Users() {
   const [form, setForm] = useState<FormState>(EMPTY)
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [deleting, setDeleting] = useState<UserRow | null>(null)
+  const [deletePw, setDeletePw] = useState('')
+  const [deleteError, setDeleteError] = useState('')
+  const [deleteBusy, setDeleteBusy] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -117,16 +122,39 @@ export default function Users() {
     }
   }
 
+  function closeDelete() {
+    setDeleting(null)
+    setDeletePw('')
+    setDeleteError('')
+  }
+
+  async function confirmDelete(e: FormEvent) {
+    e.preventDefault()
+    if (!deleting) return
+    setDeleteError('')
+    setDeleteBusy(true)
+    try {
+      await api(`/users/${deleting.id}/delete`, { method: 'POST', body: JSON.stringify({ password: deletePw }) })
+      setNotice(`The account of ${deleting.fullName} was deleted.`)
+      closeDelete()
+      await load()
+    } catch (err) {
+      setDeleteError(msg(err))
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
+
   const input = 'h-11 w-full rounded-lg border border-slate-300 bg-white px-3 outline-none focus:ring-2 focus:ring-brand'
   const label = 'mb-1 block text-xs font-bold uppercase tracking-wide text-brand'
   const idLabel = form.role === 'instructor' || form.role === 'admin_dean' ? 'Employee ID' : 'Student ID'
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-extrabold text-slate-900">User Management</h2>
-          <p className="text-sm text-slate-600">Register students, instructors and CSC-CCS officers, and switch accounts on or off.</p>
+          <p className="text-sm text-slate-600">Register accounts, reset passwords, switch accounts on or off, and delete test or mistaken accounts.</p>
         </div>
         <button
           onClick={() => {
@@ -142,7 +170,7 @@ export default function Users() {
       {notice && (
         <div className="flex items-start justify-between rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           <span>{notice}</span>
-          <button onClick={() => setNotice('')} className="ml-4 font-bold">×</button>
+          <button onClick={() => setNotice('')} className="ml-4 font-bold">&times;</button>
         </div>
       )}
       {error && <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-danger">{error}</div>}
@@ -189,7 +217,7 @@ export default function Users() {
           {formError && <p className="mt-4 text-sm font-semibold text-danger">{formError}</p>}
           <div className="mt-5 flex gap-3">
             <button type="submit" disabled={busy} className="rounded-lg bg-brand px-6 py-2.5 font-bold text-white disabled:opacity-60">
-              {busy ? 'Creating…' : 'Create account'}
+              {busy ? 'Creating...' : 'Create account'}
             </button>
             <button type="button" onClick={() => { setShowForm(false); setForm(EMPTY); setFormError('') }} className="rounded-lg px-4 py-2.5 text-slate-600 hover:bg-slate-100">
               Cancel
@@ -215,7 +243,7 @@ export default function Users() {
         </div>
 
         {loading ? (
-          <p className="text-slate-500">Loading…</p>
+          <p className="text-slate-500">Loading...</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -243,13 +271,21 @@ export default function Users() {
                       </span>
                     </td>
                     <td className="pr-4 text-slate-500">{new Date(u.createdAt).toLocaleDateString()}</td>
-                    <td className="text-right">{MANAGEABLE.has(u.role) && (<button onClick={() => resetPw(u)} className="mr-2 rounded-lg border border-brand px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white">Reset password</button>)}
+                    <td className="text-right">
                       {MANAGEABLE.has(u.role) ? (
-                        <button onClick={() => toggle(u)} className={`rounded-lg px-3 py-1 text-xs font-bold ${u.status === 'active' ? 'bg-danger text-white' : 'bg-brand text-white'}`}>
-                          {u.status === 'active' ? 'Deactivate' : 'Activate'}
-                        </button>
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <button onClick={() => resetPw(u)} className="rounded-lg border border-brand px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white">
+                            Reset password
+                          </button>
+                          <button onClick={() => toggle(u)} className={`rounded-lg px-3 py-1 text-xs font-bold text-white ${u.status === 'active' ? 'bg-slate-700' : 'bg-brand'}`}>
+                            {u.status === 'active' ? 'Deactivate' : 'Activate'}
+                          </button>
+                          <button onClick={() => setDeleting(u)} className="rounded-lg bg-danger px-3 py-1 text-xs font-bold text-white">
+                            Delete
+                          </button>
+                        </div>
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-slate-400">&mdash;</span>
                       )}
                     </td>
                   </tr>
@@ -264,8 +300,41 @@ export default function Users() {
           </div>
         )}
       </div>
+
+      {deleting && (
+        <Modal title="Delete account" onClose={closeDelete}>
+          <form onSubmit={confirmDelete} className="space-y-4">
+            <p className="text-slate-700">
+              You are about to permanently delete the account of <span className="font-extrabold">{deleting.fullName}</span> ({deleting.studentId}).
+              This cannot be undone.
+            </p>
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              Accounts that created or reviewed projects, or recorded expenses, cannot be deleted. Deactivate those instead.
+            </p>
+            <div>
+              <label className="mb-1 block text-sm font-bold text-slate-800">Enter your password to confirm</label>
+              <input
+                type="password"
+                className={input}
+                value={deletePw}
+                onChange={(e) => setDeletePw(e.target.value)}
+                autoComplete="current-password"
+                autoFocus
+                required
+              />
+            </div>
+            {deleteError && <p className="text-sm font-semibold text-danger">{deleteError}</p>}
+            <div className="flex gap-3">
+              <button type="submit" disabled={deleteBusy} className="rounded-lg bg-danger px-6 py-2.5 font-bold text-white disabled:opacity-60">
+                {deleteBusy ? 'Deleting...' : 'Delete permanently'}
+              </button>
+              <button type="button" onClick={closeDelete} className="rounded-lg px-4 py-2.5 text-slate-600 hover:bg-slate-100">
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   )
 }
-
-

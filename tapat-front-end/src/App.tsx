@@ -3,12 +3,14 @@ import { useAuth } from './auth/AuthContext'
 import RequireAuth from './components/RequireAuth'
 import RequireRole from './components/RequireRole'
 import AppShell from './layout/AppShell'
+import AuditTrail from './pages/AuditTrail'
 import ChangePassword from './pages/ChangePassword'
 import ForgotPassword from './pages/ForgotPassword'
 import Onboarding from './pages/Onboarding'
 import Overview from './pages/Overview'
 import { Placeholder } from './pages/Placeholders'
 import Projects from './pages/Projects'
+import SecurityLog from './pages/SecurityLog'
 import SignIn from './pages/SignIn'
 import Users from './pages/Users'
 import Welcome from './pages/Welcome'
@@ -34,10 +36,11 @@ export default function App() {
             <Route path="records" element={<Placeholder title="Records & Penalties" />} />
             <Route path="voice" element={<Placeholder title="Voice, Concerns, & Appeals" />} />
             <Route path="events" element={<Placeholder title="Events & Official Memos" />} />
-            <Route path="audit" element={<Placeholder title="System Audit Trail" />} />
+            <Route path="audit" element={<AuditTrail />} />
           </Route>
           <Route element={<RequireRole roles={['system_admin']} />}>
             <Route path="users" element={<Users />} />
+            <Route path="security" element={<SecurityLog />} />
           </Route>
           <Route path="password" element={<ChangePassword />} />
           <Route path="*" element={<Navigate to="/app" replace />} />
@@ -47,4 +50,3 @@ export default function App() {
     </Routes>
   )
 }
-

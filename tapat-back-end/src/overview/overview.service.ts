@@ -20,7 +20,7 @@ const ROLE_SHORT: Record<string, string> = {
 };
 
 // Business events only. No logins, IP addresses or security details.
-const ACTIVITY_ACTIONS = [
+const OVERVIEW_ACTIONS = [
   'project_submitted',
   'project_accepted',
   'project_rejected',
@@ -29,6 +29,14 @@ const ACTIVITY_ACTIONS = [
   'expense_voided',
   'saf_allocation_set',
 ];
+
+const LEDGER_GROUPS: Record<string, string[]> = {
+  projects: ['project_submitted', 'project_accepted', 'project_rejected', 'project_completed'],
+  expenses: ['expense_recorded', 'expense_voided'],
+  requirements: ['deliverables_updated'],
+  saf: ['saf_allocation_set'],
+};
+const LEDGER_ALL = Object.values(LEDGER_GROUPS).flat();
 
 export function currentSemester(d = new Date()): '1st' | '2nd' {
   return d.getMonth() >= 5 ? '1st' : '2nd';
@@ -81,6 +89,8 @@ export class OverviewService {
       }))
       .filter((m) => m.items.length > 0);
 
+    const recent = await this.activity(OVERVIEW_ACTIONS, 10, 0);
+
     return {
       schoolYear: sy,
       semester: sem,
@@ -93,12 +103,17 @@ export class OverviewService {
         missing,
       },
       projects: (await this.projectsSvc.list(actor)).filter((p) => p.status !== 'rejected'),
-      activity: await this.activity(),
+      activity: recent.items,
     };
   }
 
-  private async activity() {
-    const logs = await this.db
+  async ledger(type = 'all', limit = 20, offset = 0) {
+    const actions = type !== 'all' && LEDGER_GROUPS[type] ? LEDGER_GROUPS[type] : LEDGER_ALL;
+    return this.activity(actions, Math.min(Math.max(limit, 1), 100), Math.max(offset, 0));
+  }
+
+  private async activity(actions: string[], limit: number, offset: number) {
+    const rows = await this.db
       .select({
         id: auditLogs.id,
         action: auditLogs.action,
@@ -110,15 +125,18 @@ export class OverviewService {
       })
       .from(auditLogs)
       .leftJoin(users, eq(auditLogs.actorId, users.id))
-      .where(and(inArray(auditLogs.action, ACTIVITY_ACTIONS), eq(auditLogs.success, true)))
-      .orderBy(desc(auditLogs.createdAt))
-      .limit(10);
+      .where(and(inArray(auditLogs.action, actions), eq(auditLogs.success, true)))
+      .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id))
+      .limit(limit + 1)
+      .offset(offset);
+    const hasMore = rows.length > limit;
+    const logs = rows.slice(0, limit);
 
     const projectIds = new Set<number>();
     const expenseIds = new Set<number>();
     for (const l of logs) {
       const d = (l.details ?? {}) as Record<string, unknown>;
-      if (l.action.startsWith('project_')) projectIds.add(Number(l.targetId));
+      if (l.action.startsWith('project_') || l.action === 'deliverables_updated') projectIds.add(Number(l.targetId));
       if (l.action.startsWith('expense_')) {
         expenseIds.add(Number(l.targetId));
         if (d.projectId) projectIds.add(Number(d.projectId));
@@ -132,7 +150,7 @@ export class OverviewService {
       : [];
     const titleOf = (id: number) => projs.find((p) => p.id === id)?.title ?? 'a project';
 
-    return logs.map((l) => {
+    const items = logs.map((l) => {
       const d = (l.details ?? {}) as Record<string, any>;
       const e = exps.find((x) => x.id === Number(l.targetId));
       const by = l.actorName ? `${l.actorName} (${ROLE_SHORT[l.actorRole ?? ''] ?? l.actorRole})` : 'System';
@@ -167,8 +185,21 @@ export class OverviewService {
           label = 'SAF ALLOCATION';
           text = `${peso(Number(d.amount ?? 0))} for SY ${l.targetId}`;
           break;
+        case 'deliverables_updated': {
+          label = 'REQUIREMENTS UPDATED';
+          const parts: string[] = [`${titleOf(Number(l.targetId))}: ${d.done ?? 0}/${d.total ?? 0} requirements completed`];
+          if (Array.isArray(d.added) && d.added.length) parts.push(`added: ${d.added.join(', ')}`);
+          if (Array.isArray(d.removed) && d.removed.length) parts.push(`removed: ${d.removed.join(', ')}`);
+          if (Array.isArray(d.renamed) && d.renamed.length) {
+            parts.push(`renamed: ${d.renamed.map((r: { from: string; to: string }) => `${r.from} -> ${r.to}`).join(', ')}`);
+          }
+          text = parts.join(' | ');
+          break;
+        }
       }
       return { id: l.id, label, text, by, at: l.createdAt };
     });
+
+    return { items, hasMore };
   }
 }

@@ -14,4 +14,11 @@ export class OverviewController {
   get(@Req() req: any, @Query('schoolYear') schoolYear?: string, @Query('semester') semester?: string) {
     return this.svc.get(req.user, schoolYear, semester);
   }
+
+  // The public activity ledger: business events only, no logins or IP addresses.
+  @Get('ledger')
+  @Roles(...TRANSPARENCY_ROLES)
+  ledger(@Query('type') type?: string, @Query('limit') limit?: string, @Query('offset') offset?: string) {
+    return this.svc.ledger(type, Number(limit) || 20, Number(offset) || 0);
+  }
 }

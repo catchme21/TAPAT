@@ -3,12 +3,15 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { useIdleLogout } from '../auth/useIdleLogout'
 import { NAV, ROLE_LABEL } from '../auth/roles'
+import { BellIcon, NAV_ICONS } from '../components/navIcons'
 
 export default function AppShell() {
   const { user, logout } = useAuth()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const [bellOpen, setBellOpen] = useState(false)
+  const [logoOk, setLogoOk] = useState(true)
 
   const onIdle = () => {
     navigate('/welcome', { replace: true, state: { notice: 'You were signed out after 15 minutes of inactivity.' } })
@@ -38,19 +41,27 @@ export default function AppShell() {
       {open && <div className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={close} />}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col overflow-y-auto bg-sidebar text-white transition-transform lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col overflow-y-auto bg-sidebar text-white transition-transform lg:static lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex items-start justify-between border-b border-white/10 px-5 py-5">
-          <div>
-            <div className="text-3xl font-extrabold tracking-wider">TAPAT</div>
-            <div className="text-[11px] text-emerald-300">Naga College Foundation, Inc. &bull; CCS</div>
+        <div className="flex items-center gap-3 border-b border-white/10 px-4 py-5">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1">
+            {logoOk ? (
+              <img src="/tapat-logo.png" alt="TAPAT" className="h-full w-full object-contain" onError={() => setLogoOk(false)} />
+            ) : (
+              <span className="text-2xl font-extrabold text-brand">T</span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-3xl font-extrabold leading-none tracking-wider">TAPAT</div>
+            <div className="mt-1 text-[10px] leading-tight text-emerald-300">Naga College Foundation, Inc. &bull; CCS</div>
           </div>
           <button onClick={close} aria-label="Close menu" className="text-3xl leading-none text-white/80 lg:hidden">
             &times;
           </button>
         </div>
+
         <div className="m-4 rounded-xl border border-emerald-700 bg-brand-dark p-4">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-accent bg-brand text-lg font-bold text-accent">
@@ -66,23 +77,32 @@ export default function AppShell() {
             Change password
           </NavLink>
         </div>
+
         <div className="px-5 pb-2 text-xs font-semibold tracking-wide text-emerald-400">MAIN MODULES</div>
         <nav className="flex flex-1 flex-col gap-2 px-4">
-          {items.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/app'}
-              onClick={close}
-              className={({ isActive }) =>
-                `rounded-lg border px-4 py-3 text-sm font-semibold ${
-                  isActive ? 'border-accent bg-brand-dark text-white' : 'border-white/10 text-white/90 hover:bg-white/5'
-                }`
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
+          {items.map((item) => {
+            const Icon = NAV_ICONS[item.to]
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/app'}
+                onClick={close}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 rounded-lg border px-4 py-3 text-sm font-semibold ${
+                    isActive ? 'border-accent bg-brand-dark text-white' : 'border-white/10 text-white/90 hover:bg-white/5'
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <span className={isActive ? 'text-accent' : 'text-white/90'}>{Icon ? <Icon /> : null}</span>
+                    <span>{item.label}</span>
+                  </>
+                )}
+              </NavLink>
+            )
+          })}
         </nav>
         <div className="p-4">
           <button className="w-full rounded-xl bg-accent py-3 text-sm font-bold text-slate-900" disabled title="Coming soon">
@@ -108,9 +128,29 @@ export default function AppShell() {
               <h1 className="text-base font-extrabold text-slate-900 sm:text-2xl">CCS Student Transparency &amp; Accountability Portal</h1>
             </div>
           </div>
-          <button onClick={onLogout} className="shrink-0 rounded-full bg-danger px-4 py-1.5 text-xs font-bold text-white">
-            LOGOUT
-          </button>
+          <div className="flex shrink-0 items-center gap-3">
+            <div className="relative">
+              <button
+                onClick={() => setBellOpen((o) => !o)}
+                aria-label="Notifications"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-100 text-slate-800 hover:bg-sky-200"
+              >
+                <BellIcon />
+              </button>
+              {bellOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setBellOpen(false)} />
+                  <div className="absolute right-0 top-12 z-40 w-72 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-xl">
+                    <div className="font-extrabold text-slate-900">Notifications</div>
+                    <p className="mt-1 text-slate-500">No notifications yet. They will appear here once the notifications module is built.</p>
+                  </div>
+                </>
+              )}
+            </div>
+            <button onClick={onLogout} className="rounded-full bg-danger px-4 py-1.5 text-xs font-bold text-white">
+              LOGOUT
+            </button>
+          </div>
         </header>
         <main className="flex-1 p-4 sm:p-8">
           <Outlet />

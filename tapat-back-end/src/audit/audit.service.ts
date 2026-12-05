@@ -1,5 +1,5 @@
 ﻿import { Inject, Injectable, Logger } from '@nestjs/common';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, inArray } from 'drizzle-orm';
 import { DRIZZLE } from '../db/db.module';
 import type { DB } from '../db/db.module';
 import { auditLogs, users } from '../db/schema';
@@ -13,6 +13,21 @@ export interface AuditEntry {
   details?: Record<string, unknown>;
   ip?: string;
 }
+
+// The security log shows account and sign-in events only.
+// Project and expense events belong to the public activity ledger.
+const SECURITY_ACTIONS = [
+  'login_success',
+  'login_failed',
+  'user_created',
+  'user_create_failed',
+  'user_status_changed',
+  'password_changed',
+  'password_change_failed',
+  'password_reset_by_admin',
+  'user_deleted',
+  'user_delete_failed',
+];
 
 @Injectable()
 export class AuditService {
@@ -52,8 +67,10 @@ export class AuditService {
       })
       .from(auditLogs)
       .leftJoin(users, eq(auditLogs.actorId, users.id))
-      .orderBy(desc(auditLogs.createdAt))
+      .where(inArray(auditLogs.action, SECURITY_ACTIONS))
+      .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id))
       .limit(limit)
       .offset(offset);
   }
 }
+

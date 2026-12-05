@@ -6,13 +6,13 @@
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { eq, or, sql } from 'drizzle-orm';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { DRIZZLE } from '../db/db.module';
 import type { DB } from '../db/db.module';
-import { users } from '../db/schema';
+import { auditLogs, expenses, projects, safAllocations, users } from '../db/schema';
 import { CREATABLE_ROLES, CreateUserDto } from './dto/create-user.dto';
 
 function generateTemporaryPassword() {
@@ -147,6 +147,64 @@ export class UsersService {
     return { temporaryPassword };
   }
 
+  async deleteUser(id: number, password: string, actor: { sub: number }, ip?: string) {
+    // The System Administrator's own password is checked here, not only in the browser.
+    const admin = await this.findById(actor.sub);
+    if (!admin || !(await bcrypt.compare(password, admin.passwordHash))) {
+      await this.audit.log({
+        actorId: actor.sub,
+        action: 'user_delete_failed',
+        success: false,
+        targetType: 'user',
+        targetId: String(id),
+        details: { reason: 'wrong password' },
+        ip,
+      });
+      throw new ForbiddenException('Incorrect password');
+    }
+    if (id === actor.sub) throw new BadRequestException('You cannot delete your own account');
+
+    const target = await this.findById(id);
+    if (!target) throw new NotFoundException('User not found');
+    if (!(CREATABLE_ROLES as readonly string[]).includes(target.role)) {
+      throw new ForbiddenException('System Administrator accounts cannot be deleted here');
+    }
+
+    // Budget history must keep its owner, so accounts that appear in it are deactivated, not deleted.
+    const [usedProject] = await this.db
+      .select({ id: projects.id })
+      .from(projects)
+      .where(or(eq(projects.createdBy, id), eq(projects.reviewedBy, id)))
+      .limit(1);
+    const [usedExpense] = await this.db.select({ id: expenses.id }).from(expenses).where(eq(expenses.recordedBy, id)).limit(1);
+    const [usedSaf] = await this.db.select({ id: safAllocations.id }).from(safAllocations).where(eq(safAllocations.updatedBy, id)).limit(1);
+    if (usedProject || usedExpense || usedSaf) {
+      throw new ConflictException('This account has project or budget records, so it cannot be deleted. Deactivate it instead.');
+    }
+
+    const label = `${target.fullName} (${target.studentId}, ${target.role})`;
+    await this.db.transaction(async (tx) => {
+      // The audit entries stay. They keep a snapshot of who the actor was.
+      await tx
+        .update(auditLogs)
+        .set({
+          actorId: null,
+          details: sql`coalesce(${auditLogs.details}, '{}'::jsonb) || ${JSON.stringify({ deletedActor: label })}::jsonb`,
+        })
+        .where(eq(auditLogs.actorId, id));
+      await tx.delete(users).where(eq(users.id, id));
+    });
+    await this.audit.log({
+      actorId: actor.sub,
+      action: 'user_deleted',
+      targetType: 'user',
+      targetId: String(id),
+      details: { deleted: label },
+      ip,
+    });
+    return { id };
+  }
+
   async updatePasswordHash(id: number, passwordHash: string) {
     await this.db
       .update(users)
@@ -154,4 +212,5 @@ export class UsersService {
       .where(eq(users.id, id));
   }
 }
+
 

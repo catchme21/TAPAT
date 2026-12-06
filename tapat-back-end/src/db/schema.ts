@@ -116,3 +116,18 @@ export const submissions = pgTable("submissions", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+export const announcementKind = pgEnum("announcement_kind", ["event", "memo"]);
+
+export const announcements = pgTable("announcements", {
+  id: serial("id").primaryKey(),
+  kind: announcementKind("kind").notNull().default("event"),
+  title: text("title").notNull(),
+  body: text("body").notNull().default(""),
+  eventDate: date("event_date").notNull(),
+  endDate: date("end_date"),
+  publishedBy: integer("published_by").notNull().references(() => users.id),
+  archivedAt: timestamp("archived_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});

@@ -5,6 +5,7 @@ import RequireRole from './components/RequireRole'
 import AppShell from './layout/AppShell'
 import AuditTrail from './pages/AuditTrail'
 import ChangePassword from './pages/ChangePassword'
+import Events from './pages/Events'
 import ForgotPassword from './pages/ForgotPassword'
 import Onboarding from './pages/Onboarding'
 import Overview from './pages/Overview'
@@ -36,7 +37,7 @@ export default function App() {
           <Route element={<RequireRole roles={['student', 'instructor', 'officer', 'admin_dean']} />}>
             <Route path="projects" element={<Projects />} />
             <Route path="voice" element={<Voice />} />
-            <Route path="events" element={<Placeholder title="Events & Official Memos" />} />
+            <Route path="events" element={<Events />} />
             <Route path="audit" element={<AuditTrail />} />
           </Route>
           <Route element={<RequireRole roles={['student', 'officer']} />}>
@@ -54,3 +55,4 @@ export default function App() {
     </Routes>
   )
 }
+

@@ -1,5 +1,6 @@
 ﻿import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import AnnouncementsCard from '../components/AnnouncementsCard'
 import Modal from '../components/Modal'
 import StatusBadge from '../components/StatusBadge'
 import { useAuth } from '../auth/AuthContext'
@@ -201,10 +202,7 @@ export default function Overview() {
         </div>
 
         <div className="space-y-6">
-          <div className="rounded-2xl bg-white p-5 shadow">
-            <h3 className="text-xl font-extrabold text-slate-900">Official CCS Announcements</h3>
-            <p className="mt-2 text-sm text-slate-500">Announcements will appear here once the Events &amp; Official Memos module is built.</p>
-          </div>
+          <AnnouncementsCard />
           <div className="rounded-2xl bg-white p-5 shadow">
             <div className="flex items-center justify-between">
               <h3 className="text-xl font-extrabold text-slate-900">Recent Audit Trail</h3>
@@ -272,3 +270,4 @@ export default function Overview() {
     </div>
   )
 }
+

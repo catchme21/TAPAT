@@ -83,3 +83,36 @@ export const expenses = pgTable("expenses", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+export const penaltyStatus = pgEnum("penalty_status", ["unsettled", "settled", "excused", "cancelled"]);
+export const submissionType = pgEnum("submission_type", ["suggestion", "concern", "appeal"]);
+export const submissionStatus = pgEnum("submission_status", ["under_review", "accepted", "declined"]);
+
+export const penalties = pgTable("penalties", {
+  id: serial("id").primaryKey(),
+  studentUserId: integer("student_user_id").notNull().references(() => users.id),
+  projectId: integer("project_id").references(() => projects.id),
+  eventName: text("event_name").notNull(),
+  eventDate: date("event_date").notNull(),
+  sanction: text("sanction").notNull(),
+  status: penaltyStatus("status").notNull().default("unsettled"),
+  note: text("note"),
+  issuedBy: integer("issued_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const submissions = pgTable("submissions", {
+  id: serial("id").primaryKey(),
+  type: submissionType("type").notNull(),
+  title: text("title").notNull(),
+  details: text("details").notNull(),
+  penaltyId: integer("penalty_id").references(() => penalties.id),
+  submittedBy: integer("submitted_by").notNull().references(() => users.id),
+  status: submissionStatus("status").notNull().default("under_review"),
+  response: text("response"),
+  reviewedBy: integer("reviewed_by").references(() => users.id),
+  reviewedAt: timestamp("reviewed_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});

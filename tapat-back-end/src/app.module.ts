@@ -9,6 +9,7 @@ import { AuthModule } from './auth/auth.module';
 import { AppThrottlerGuard } from './common/app-throttler.guard';
 import { DbModule } from './db/db.module';
 import { OverviewModule } from './overview/overview.module';
+import { ParticipationModule } from './participation/participation.module';
 import { ProjectsModule } from './projects/projects.module';
 import { UsersModule } from './users/users.module';
 
@@ -22,6 +23,7 @@ import { UsersModule } from './users/users.module';
     AuditModule,
     ProjectsModule,
     OverviewModule,
+    ParticipationModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: AppThrottlerGuard }],

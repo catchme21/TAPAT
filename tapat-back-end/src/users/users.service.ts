@@ -12,7 +12,7 @@ import { randomBytes } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { DRIZZLE } from '../db/db.module';
 import type { DB } from '../db/db.module';
-import { auditLogs, expenses, projects, safAllocations, users } from '../db/schema';
+import { auditLogs, expenses, penalties, projects, safAllocations, submissions, users } from '../db/schema';
 import { CREATABLE_ROLES, CreateUserDto } from './dto/create-user.dto';
 
 function generateTemporaryPassword() {
@@ -178,7 +178,9 @@ export class UsersService {
       .limit(1);
     const [usedExpense] = await this.db.select({ id: expenses.id }).from(expenses).where(eq(expenses.recordedBy, id)).limit(1);
     const [usedSaf] = await this.db.select({ id: safAllocations.id }).from(safAllocations).where(eq(safAllocations.updatedBy, id)).limit(1);
-    if (usedProject || usedExpense || usedSaf) {
+    const [usedPenalty] = await this.db.select({ id: penalties.id }).from(penalties).where(or(eq(penalties.studentUserId, id), eq(penalties.issuedBy, id))).limit(1);
+    const [usedSubmission] = await this.db.select({ id: submissions.id }).from(submissions).where(or(eq(submissions.submittedBy, id), eq(submissions.reviewedBy, id))).limit(1);
+    if (usedProject || usedExpense || usedSaf || usedPenalty || usedSubmission) {
       throw new ConflictException('This account has project or budget records, so it cannot be deleted. Deactivate it instead.');
     }
 
@@ -212,5 +214,6 @@ export class UsersService {
       .where(eq(users.id, id));
   }
 }
+
 
 

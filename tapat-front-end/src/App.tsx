@@ -10,9 +10,11 @@ import Onboarding from './pages/Onboarding'
 import Overview from './pages/Overview'
 import { Placeholder } from './pages/Placeholders'
 import Projects from './pages/Projects'
+import Records from './pages/Records'
 import SecurityLog from './pages/SecurityLog'
 import SignIn from './pages/SignIn'
 import Users from './pages/Users'
+import Voice from './pages/Voice'
 import Welcome from './pages/Welcome'
 
 // The System Administrator only manages accounts, so they start on User Management.
@@ -33,10 +35,12 @@ export default function App() {
           <Route index element={<Home />} />
           <Route element={<RequireRole roles={['student', 'instructor', 'officer', 'admin_dean']} />}>
             <Route path="projects" element={<Projects />} />
-            <Route path="records" element={<Placeholder title="Records & Penalties" />} />
-            <Route path="voice" element={<Placeholder title="Voice, Concerns, & Appeals" />} />
+            <Route path="voice" element={<Voice />} />
             <Route path="events" element={<Placeholder title="Events & Official Memos" />} />
             <Route path="audit" element={<AuditTrail />} />
+          </Route>
+          <Route element={<RequireRole roles={['student', 'officer']} />}>
+            <Route path="records" element={<Records />} />
           </Route>
           <Route element={<RequireRole roles={['system_admin']} />}>
             <Route path="users" element={<Users />} />

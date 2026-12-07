@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { useIdleLogout } from '../auth/useIdleLogout'
 import { NAV, ROLE_LABEL } from '../auth/roles'
+import AssistantPanel from '../components/AssistantPanel'
 import { BellIcon, NAV_ICONS } from '../components/navIcons'
 
 export default function AppShell() {
@@ -12,6 +13,7 @@ export default function AppShell() {
   const [open, setOpen] = useState(false)
   const [bellOpen, setBellOpen] = useState(false)
   const [logoOk, setLogoOk] = useState(true)
+  const [aiOpen, setAiOpen] = useState(false)
 
   const onIdle = () => {
     navigate('/welcome', { replace: true, state: { notice: 'You were signed out after 15 minutes of inactivity.' } })
@@ -30,6 +32,7 @@ export default function AppShell() {
     .join('')
     .toUpperCase()
   const close = () => setOpen(false)
+  const canAsk = user.role !== 'system_admin'
 
   function onLogout() {
     navigate('/welcome', { replace: true })
@@ -40,8 +43,12 @@ export default function AppShell() {
     <div className="flex min-h-screen">
       {open && <div className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={close} />}
 
+      {/* The panel sits outside the sidebar, because the sidebar uses a transform that would trap it. */}
+      {aiOpen && canAsk && <AssistantPanel onClose={() => setAiOpen(false)} />}
+
+      {/* Phones and tablets: a slide-in drawer. Laptops: fixed in place while the page scrolls. */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col overflow-y-auto bg-sidebar text-white transition-transform lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col overflow-y-auto bg-sidebar text-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:self-start lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -79,7 +86,7 @@ export default function AppShell() {
         </div>
 
         <div className="px-5 pb-2 text-xs font-semibold tracking-wide text-emerald-400">MAIN MODULES</div>
-        <nav className="flex flex-1 flex-col gap-2 px-4">
+        <nav className="flex flex-1 flex-col gap-2 px-4 pb-4">
           {items.map((item) => {
             const Icon = NAV_ICONS[item.to]
             return (
@@ -104,11 +111,21 @@ export default function AppShell() {
             )
           })}
         </nav>
-        <div className="p-4">
-          <button className="w-full rounded-xl bg-accent py-3 text-sm font-bold text-slate-900" disabled title="Coming soon">
-            Ask TAPAT AI Assistant
-          </button>
-        </div>
+
+        {canAsk && (
+          <div className="sticky bottom-0 mt-auto bg-sidebar p-4">
+            <button
+              type="button"
+              onClick={() => {
+                setAiOpen(true)
+                close()
+              }}
+              className="w-full rounded-xl bg-accent py-3 text-sm font-bold text-slate-900 shadow hover:brightness-95"
+            >
+              Ask TAPAT AI Assistant
+            </button>
+          </div>
+        )}
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">

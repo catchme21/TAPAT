@@ -141,3 +141,26 @@ export const submissionFiles = pgTable("submission_files", {
   sizeBytes: integer("size_bytes").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+export const aiChunks = pgTable("ai_chunks", {
+  id: serial("id").primaryKey(),
+  sourceKey: text("source_key").notNull().unique(),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  contentHash: text("content_hash").notNull(),
+  embedModel: text("embed_model").notNull(),
+  embedding: jsonb("embedding").$type<number[]>().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const aiQueryLogs = pgTable("ai_query_logs", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  question: text("question").notNull(),
+  answer: text("answer"),
+  sources: jsonb("sources").$type<{ key: string; title: string }[]>().notNull().default([]),
+  success: boolean("success").notNull(),
+  errorCode: text("error_code"),
+  latencyMs: integer("latency_ms").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});

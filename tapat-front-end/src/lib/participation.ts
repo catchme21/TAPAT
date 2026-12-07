@@ -4,7 +4,15 @@ export type PenaltyStatus = 'unsettled' | 'settled' | 'excused' | 'cancelled'
 export type SubmissionType = 'suggestion' | 'concern' | 'appeal'
 export type SubmissionStatus = 'under_review' | 'accepted' | 'declined'
 
+export interface EvidenceFile {
+  id: number
+  originalName: string
+  mimeType: string
+  sizeBytes: number
+}
+
 export interface Appeal {
+  files?: EvidenceFile[]
   id: number
   title: string
   details: string
@@ -26,6 +34,7 @@ export interface Penalty {
 }
 
 export interface Submission {
+  files?: EvidenceFile[]
   id: number
   type: SubmissionType
   title: string
@@ -63,3 +72,4 @@ export const TYPE_LABEL: Record<SubmissionType, string> = {
   concern: 'CONCERN',
   appeal: 'APPEAL',
 }
+

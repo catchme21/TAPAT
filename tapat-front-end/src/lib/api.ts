@@ -23,7 +23,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const res = await fetch(`${API}${path}`, {
     ...options,
     headers: {
-      'Content-Type': 'application/json',
+      ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     },
@@ -38,4 +38,12 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     throw new ApiError(res.status, msg ?? 'Something went wrong')
   }
   return body as T
+}
+
+
+// Evidence images need the sign-in token, so they are loaded with fetch and shown from a blob.
+export async function apiBlob(path: string): Promise<Blob> {
+  const res = await fetch(`${API}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  if (!res.ok) throw new ApiError(res.status, 'Could not load the file')
+  return res.blob()
 }

@@ -1,5 +1,6 @@
 ﻿import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import ConfirmDialog from '../components/ConfirmDialog'
+import EvidenceGallery from '../components/EvidenceGallery'
 import Modal from '../components/Modal'
 import { useAuth } from '../auth/AuthContext'
 import { api } from '../lib/api'
@@ -307,6 +308,7 @@ export default function Records() {
                       <span className="font-bold italic text-slate-600">Submitted Excuse: </span>
                       <span className="text-slate-700">{p.appeal.details}</span>
                     </p>
+                    {p.appeal.files && p.appeal.files.length > 0 && <EvidenceGallery files={p.appeal.files} />}
                     {pending && isOfficer ? (
                       <div className="mt-3 flex gap-3">
                         <button onClick={() => setAction({ kind: 'accept', penalty: p })} className="flex-1 rounded-full bg-[#0b3522] py-2.5 font-bold text-white">
@@ -357,3 +359,4 @@ export default function Records() {
     </div>
   )
 }
+

@@ -1,13 +1,45 @@
 ﻿import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, desc, eq, inArray } from 'drizzle-orm';
+import { randomUUID } from 'crypto';
+import { mkdir, unlink, writeFile } from 'fs/promises';
+import { join } from 'path';
 import { AuditService } from '../audit/audit.service';
 import { DRIZZLE } from '../db/db.module';
 import type { DB } from '../db/db.module';
-import { penalties, projects, submissions, users } from '../db/schema';
+import { penalties, projects, submissionFiles, submissions, users } from '../db/schema';
 import type { Actor } from '../projects/projects.service';
 import type { CancelPenaltyDto, CreateSubmissionDto, DecideDto, IssuePenaltyDto } from './dto/participation.dto';
 
+// What the service needs from an uploaded file.
+export interface UploadedImage {
+  originalname: string
+  buffer: Buffer
+  size: number
+}
+
 const isReviewer = (a: Actor) => a.role === 'officer' || a.role === 'admin_dean';
+
+// Evidence lives outside any public folder, under random names.
+const UPLOAD_DIR = process.env.UPLOAD_DIR ?? join(process.cwd(), 'uploads', 'evidence');
+
+// The real file contents decide what a file is, never its name or the browser's claim.
+function detectImage(buf: Buffer): { mime: string; ext: string } | null {
+  if (buf.length > 12 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { mime: 'image/jpeg', ext: 'jpg' };
+  if (buf.length > 12 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return { mime: 'image/png', ext: 'png' };
+  }
+  if (buf.length > 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
+    return { mime: 'image/webp', ext: 'webp' };
+  }
+  return null;
+}
+
+const fileView = (f: typeof submissionFiles.$inferSelect) => ({
+  id: f.id,
+  originalName: f.originalName,
+  mimeType: f.mimeType,
+  sizeBytes: f.sizeBytes,
+});
 
 @Injectable()
 export class ParticipationService {
@@ -42,6 +74,10 @@ export class ParticipationService {
     const appeals = ids.length
       ? await this.db.select().from(submissions).where(and(eq(submissions.type, 'appeal'), inArray(submissions.penaltyId, ids)))
       : [];
+    const appealIds = appeals.map((a) => a.id);
+    const files = appealIds.length
+      ? await this.db.select().from(submissionFiles).where(inArray(submissionFiles.submissionId, appealIds))
+      : [];
 
     return rows.map((r) => {
       const a = appeals.find((x) => x.penaltyId === r.p.id);
@@ -55,7 +91,16 @@ export class ParticipationService {
         sanction: r.p.sanction,
         status: r.p.status,
         note: r.p.note,
-        appeal: a ? { id: a.id, title: a.title, details: a.details, status: a.status, response: a.response } : null,
+        appeal: a
+          ? {
+              id: a.id,
+              title: a.title,
+              details: a.details,
+              status: a.status,
+              response: a.response,
+              files: files.filter((f) => f.submissionId === a.id).map(fileView),
+            }
+          : null,
       };
     });
   }
@@ -131,6 +176,10 @@ export class ParticipationService {
 
     const penIds = Array.from(new Set(visible.filter((r) => r.s.penaltyId).map((r) => r.s.penaltyId as number)));
     const pens = penIds.length ? await this.db.select().from(penalties).where(inArray(penalties.id, penIds)) : [];
+    const appealIds = visible.filter((r) => r.s.type === 'appeal').map((r) => r.s.id);
+    const files = appealIds.length
+      ? await this.db.select().from(submissionFiles).where(inArray(submissionFiles.submissionId, appealIds))
+      : [];
 
     return visible.map((r) => {
       const mine = r.s.submittedBy === actor.sub;
@@ -147,40 +196,89 @@ export class ParticipationService {
         mine,
         by: isReviewer(actor) || mine ? r.byName : null,
         penalty: pen ? { id: pen.id, eventName: pen.eventName, eventDate: pen.eventDate, sanction: pen.sanction, status: pen.status } : null,
+        files: files.filter((f) => f.submissionId === r.s.id).map(fileView),
       };
     });
   }
 
-  async createSubmission(dto: CreateSubmissionDto, actor: Actor, ip?: string) {
+  async createSubmission(dto: CreateSubmissionDto, files: UploadedImage[], actor: Actor, ip?: string) {
+    const penaltyId = dto.penaltyId === undefined ? undefined : Number(dto.penaltyId);
+
+    if (dto.type !== 'appeal' && files.length > 0) {
+      throw new BadRequestException('Images can only be attached to an excuse appeal');
+    }
     if (dto.type === 'appeal') {
       if (actor.role !== 'student') throw new ForbiddenException('Only students can appeal a citation');
-      if (!dto.penaltyId) throw new BadRequestException('Choose the citation you are appealing');
+      if (!penaltyId) throw new BadRequestException('Choose the citation you are appealing');
       const [pen] = await this.db
         .select()
         .from(penalties)
-        .where(and(eq(penalties.id, dto.penaltyId), eq(penalties.studentUserId, actor.sub)))
+        .where(and(eq(penalties.id, penaltyId), eq(penalties.studentUserId, actor.sub)))
         .limit(1);
       if (!pen) throw new NotFoundException('Citation not found');
       if (pen.status !== 'unsettled') throw new BadRequestException('Only unsettled citations can be appealed');
       const [existing] = await this.db
         .select({ id: submissions.id })
         .from(submissions)
-        .where(and(eq(submissions.type, 'appeal'), eq(submissions.penaltyId, dto.penaltyId)))
+        .where(and(eq(submissions.type, 'appeal'), eq(submissions.penaltyId, penaltyId)))
         .limit(1);
       if (existing) throw new BadRequestException('An appeal was already submitted for this citation');
+      if (files.length < 1) throw new BadRequestException('Attach at least one image as evidence');
+      if (files.length > 3) throw new BadRequestException('You can attach up to 3 images');
     }
-    const [s] = await this.db
-      .insert(submissions)
-      .values({
-        type: dto.type,
-        title: dto.title.trim(),
-        details: dto.details.trim(),
-        penaltyId: dto.type === 'appeal' ? dto.penaltyId : null,
-        submittedBy: actor.sub,
-      })
-      .returning({ id: submissions.id });
-    await this.log(actor, 'submission_created', 'submission', s.id, { type: dto.type }, ip);
-    return { id: s.id };
+
+    // Check every file's real contents before anything is saved.
+    const checked = files.map((f) => {
+      const kind = detectImage(f.buffer);
+      if (!kind) throw new BadRequestException(`"${f.originalname}" is not a valid JPG, PNG or WEBP image`);
+      return { f, kind };
+    });
+
+    const written: string[] = [];
+    try {
+      const rows: { storedName: string; originalName: string; mimeType: string; sizeBytes: number }[] = [];
+      if (checked.length) await mkdir(UPLOAD_DIR, { recursive: true });
+      for (const { f, kind } of checked) {
+        const storedName = `${randomUUID()}.${kind.ext}`;
+        await writeFile(join(UPLOAD_DIR, storedName), f.buffer, { flag: 'wx' });
+        written.push(join(UPLOAD_DIR, storedName));
+        rows.push({ storedName, originalName: f.originalname.slice(0, 200), mimeType: kind.mime, sizeBytes: f.size });
+      }
+
+      const created = await this.db.transaction(async (tx) => {
+        const [s] = await tx
+          .insert(submissions)
+          .values({
+            type: dto.type,
+            title: dto.title.trim(),
+            details: dto.details.trim(),
+            penaltyId: dto.type === 'appeal' ? penaltyId : null,
+            submittedBy: actor.sub,
+          })
+          .returning({ id: submissions.id });
+        if (rows.length) await tx.insert(submissionFiles).values(rows.map((r) => ({ ...r, submissionId: s.id })));
+        return s;
+      });
+
+      await this.log(actor, 'submission_created', 'submission', created.id, { type: dto.type, evidence: rows.length }, ip);
+      return { id: created.id };
+    } catch (e) {
+      // Nothing is kept if saving failed halfway.
+      await Promise.all(written.map((p) => unlink(p).catch(() => undefined)));
+      throw e;
+    }
+  }
+
+  // Only the sender, the officer and the Dean may open evidence. Everyone else gets "not found".
+  async getEvidence(id: number, actor: Actor) {
+    const [row] = await this.db
+      .select({ f: submissionFiles, ownerId: submissions.submittedBy })
+      .from(submissionFiles)
+      .innerJoin(submissions, eq(submissionFiles.submissionId, submissions.id))
+      .where(eq(submissionFiles.id, id))
+      .limit(1);
+    if (!row || !(isReviewer(actor) || row.ownerId === actor.sub)) throw new NotFoundException('File not found');
+    return { path: join(UPLOAD_DIR, row.f.storedName), mimeType: row.f.mimeType };
   }
 
   async decide(id: number, dto: DecideDto, actor: Actor, ip?: string) {
@@ -202,3 +300,4 @@ export class ParticipationService {
     return { id, status: dto.decision };
   }
 }
+

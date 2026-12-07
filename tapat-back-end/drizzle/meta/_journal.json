@@ -64,6 +64,13 @@
       "when": 1796560006589,
       "tag": "0008_chilly_brother_voodoo",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796561650682,
+      "tag": "0009_spotty_calypso",
+      "breakpoints": true
     }
   ]
 }

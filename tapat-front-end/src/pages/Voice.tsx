@@ -1,5 +1,7 @@
 ﻿import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import ConfirmDialog from '../components/ConfirmDialog'
+import EvidenceGallery from '../components/EvidenceGallery'
+import ImagePicker from '../components/ImagePicker'
 import { useAuth } from '../auth/AuthContext'
 import { ROLE_LABEL } from '../auth/roles'
 import { api } from '../lib/api'
@@ -28,6 +30,7 @@ export default function Voice() {
   const [penaltyId, setPenaltyId] = useState('')
   const [title, setTitle] = useState('')
   const [details, setDetails] = useState('')
+  const [files, setFiles] = useState<File[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [formError, setFormError] = useState('')
@@ -68,22 +71,24 @@ export default function Voice() {
     e.preventDefault()
     setFormError('')
     if (type === 'appeal' && !penaltyId) return setFormError('Choose the citation you are appealing.')
+    if (type === 'appeal' && files.length === 0) return setFormError('Attach at least one image as evidence.')
     setBusy(true)
     try {
-      await api('/submissions', {
-        method: 'POST',
-        body: JSON.stringify({
-          type,
-          title: title.trim(),
-          details: details.trim(),
-          penaltyId: type === 'appeal' ? Number(penaltyId) : undefined,
-        }),
-      })
+      const fd = new FormData()
+      fd.append('type', type)
+      fd.append('title', title.trim())
+      fd.append('details', details.trim())
+      if (type === 'appeal') {
+        fd.append('penaltyId', penaltyId)
+        files.forEach((f) => fd.append('files', f))
+      }
+      await api('/submissions', { method: 'POST', body: fd })
       setNotice(type === 'appeal' ? 'Your excuse appeal was submitted.' : 'Thank you. Your submission was logged.')
       setTitle('')
       setDetails('')
       setPenaltyId('')
       await Promise.all([load(), loadCitations()])
+      setFiles([])
     } catch (err) {
       setFormError(errMsg(err))
     } finally {
@@ -179,6 +184,7 @@ export default function Voice() {
               </div>
             </div>
 
+            {type === 'appeal' && <ImagePicker files={files} onChange={setFiles} onError={setFormError} />}
             {formError && <p className="mt-3 text-sm font-semibold text-danger">{formError}</p>}
             <button type="submit" disabled={busy} className="mt-4 w-full rounded-xl bg-accent py-3 text-sm font-bold text-slate-900 shadow hover:brightness-95 disabled:opacity-60">
               {busy ? 'Submitting...' : type === 'appeal' ? 'Submit Appeal' : 'Submit'}
@@ -204,6 +210,7 @@ export default function Voice() {
                 </div>
                 <h3 className="mt-3 font-extrabold text-slate-900">{s.title}</h3>
                 <p className="text-sm text-slate-700">{s.details}</p>
+                {s.files && s.files.length > 0 && <EvidenceGallery files={s.files} />}
                 {s.penalty && (
                   <p className="mt-1 text-xs text-slate-500">Citation: {s.penalty.eventName} &mdash; {s.penalty.sanction}</p>
                 )}
@@ -253,3 +260,6 @@ export default function Voice() {
     </div>
   )
 }
+
+
+

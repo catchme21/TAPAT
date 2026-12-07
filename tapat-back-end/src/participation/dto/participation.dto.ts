@@ -1,4 +1,5 @@
-﻿import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
+﻿import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
 
 export class IssuePenaltyDto {
   @IsString() @IsNotEmpty() @MaxLength(50)
@@ -22,6 +23,7 @@ export class CancelPenaltyDto {
   reason: string;
 }
 
+// Sent as multipart form data, so numbers arrive as text and must be converted.
 export class CreateSubmissionDto {
   @IsIn(['suggestion', 'concern', 'appeal'])
   type: 'suggestion' | 'concern' | 'appeal';
@@ -32,7 +34,7 @@ export class CreateSubmissionDto {
   @IsString() @IsNotEmpty() @MaxLength(3000)
   details: string;
 
-  @IsOptional() @IsInt() @Min(1)
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1)
   penaltyId?: number;
 }
 

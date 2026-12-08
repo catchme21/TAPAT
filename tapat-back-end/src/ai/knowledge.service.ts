@@ -48,12 +48,12 @@ const FAQ: KnowledgeDoc[] = [
   mk(
     'faq:projects',
     'FAQ: How do projects, budgets and expenses work?',
-    'The CSC-CCS Officer submits a project proposal with a proposed budget, and it starts as Under Review. The Dean accepts it, setting the approved budget, or rejects it with a remark. A rejected project can be edited and resubmitted by the officer, and the Dean can reopen a rejected project if the rejection was a mistake. Once a project is accepted it is Ongoing. The officer then records expenses with a description and amount. Each expense must stay within the approved budget, and total approved budgets must stay within the Student Activity Fund (SAF) allocation set by the Dean for the school year. Wrongly recorded expenses are voided with a reason, never silently deleted. The Dean marks a project Completed when it is done.',
+    'The CSC-CCS Officer submits a project proposal with a proposed budget, and it starts as Under Review. The Dean accepts it, setting the approved budget, or rejects it with a remark. A rejected project can be edited and resubmitted by the officer, and the Dean can reopen a rejected project if the rejection was a mistake. Once a project is accepted it is Ongoing. The officer then records expenses with a description and amount. Each expense must stay within the approved budget, and total approved budgets must stay within the Student Activity Fund (SAF) allocation of the school year. The SAF allocation starts with the balance left from the previous school year, grows as students pay their SAF contribution, and is managed by the CSC-CCS Officer. Wrongly recorded expenses are voided with a reason, never silently deleted. The Dean marks a project Completed when it is done.',
   ),
   mk(
     'faq:roles',
     'FAQ: Who can do what in TAPAT?',
-    'Students and instructors can view the transparency dashboard, projects, budgets, expenses, announcements and the activity ledger, and can submit suggestions and concerns. Students also see their own citations and can appeal them. The CSC-CCS Officer manages projects, budgets and expenses, issues attendance citations, decides excuse appeals, publishes announcements, and reviews suggestions and concerns. The Dean reviews and approves or rejects project submissions, sets the SAF allocation, reviews suggestions and concerns, and publishes announcements. The System Administrator only manages user accounts and roles and views the security log. Nobody can register themselves: accounts are created by the System Administrator.',
+    'Students and instructors can view the transparency dashboard, projects, budgets, expenses, announcements and the activity ledger, and can submit suggestions and concerns. Students also see their own citations and can appeal them. The CSC-CCS Officer manages projects, budgets and expenses, issues attendance citations, decides excuse appeals, publishes announcements, manages the SAF (school years, student SAF payments and allocation adjustments), and reviews suggestions and concerns. The Dean reviews and approves or rejects project submissions, reviews suggestions and concerns, and publishes announcements. The System Administrator only manages user accounts and roles and views the security log. Nobody can register themselves: accounts are created by the System Administrator.',
   ),
   mk(
     'faq:password',
@@ -155,3 +155,6 @@ export class KnowledgeService {
     return docs;
   }
 }
+
+
+

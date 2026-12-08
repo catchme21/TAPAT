@@ -34,7 +34,7 @@ const LEDGER_GROUPS: Record<string, string[]> = {
   projects: ['project_submitted', 'project_accepted', 'project_rejected', 'project_reopened', 'project_completed'],
   expenses: ['expense_recorded', 'expense_voided'],
   requirements: ['deliverables_updated'],
-  saf: ['saf_allocation_set'],
+  saf: ['saf_allocation_set', 'saf_allocation_adjusted', 'saf_payment_recorded', 'saf_payment_reversed', 'school_year_created'],
 };
 const LEDGER_ALL = Object.values(LEDGER_GROUPS).flat();
 
@@ -185,6 +185,22 @@ export class OverviewService {
           label = 'EXPENSE VOIDED';
           text = `${e?.description ?? 'An expense'} (${d.reason ?? 'no reason given'})`;
           break;
+        case 'saf_allocation_adjusted':
+          label = 'SAF ADJUSTED';
+          text = `SY ${l.targetId} allocation changed from ${peso(Number(d.from ?? 0))} to ${peso(Number(d.to ?? 0))}: ${d.reason ?? ''}`;
+          break;
+        case 'saf_payment_recorded':
+          label = 'SAF PAYMENT';
+          text = `A student SAF contribution of ${peso(Number(d.amount ?? 0))} was recorded for SY ${l.targetId}`;
+          break;
+        case 'saf_payment_reversed':
+          label = 'SAF PAYMENT REVERSED';
+          text = `A student SAF contribution of ${peso(Number(d.amount ?? 0))} was marked unpaid for SY ${l.targetId}`;
+          break;
+        case 'school_year_created':
+          label = 'SCHOOL YEAR OPENED';
+          text = `SY ${l.targetId} was opened with a SAF contribution of ${peso(Number(d.fee ?? 0))} per student`;
+          break;
         case 'saf_allocation_set':
           label = 'SAF ALLOCATION';
           text = `${peso(Number(d.amount ?? 0))} for SY ${l.targetId}`;
@@ -207,4 +223,6 @@ export class OverviewService {
     return { items, hasMore };
   }
 }
+
+
 

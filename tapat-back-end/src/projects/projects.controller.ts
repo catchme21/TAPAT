@@ -91,11 +91,6 @@ export class ProjectsController {
   saf(@Query('schoolYear') schoolYear?: string) {
     return this.svc.saf(schoolYear);
   }
-
-  @Put('saf')
-  @Roles(...DEAN_ROLES)
-  setSaf(@Body() dto: SetSafDto, @Req() req: any) {
-    return this.svc.setSaf(dto, req.user, req.ip);
-  }
 }
+
 

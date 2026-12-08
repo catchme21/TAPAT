@@ -6,13 +6,13 @@
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { eq, or, sql } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { DRIZZLE } from '../db/db.module';
 import type { DB } from '../db/db.module';
-import { announcements, attendanceSheets, auditLogs, expenses, penalties, projects, safAllocations, submissions, users } from '../db/schema';
+import { announcements, attendanceRecords, attendanceSheets, auditLogs, expenses, penalties, projects, safAdjustments, safAllocations, safDues, schoolYears, submissions, users } from '../db/schema';
 import { CREATABLE_ROLES, CreateUserDto } from './dto/create-user.dto';
 
 function generateTemporaryPassword() {
@@ -182,7 +182,11 @@ export class UsersService {
     const [usedSubmission] = await this.db.select({ id: submissions.id }).from(submissions).where(or(eq(submissions.submittedBy, id), eq(submissions.reviewedBy, id))).limit(1);
     const [usedAnnouncement] = await this.db.select({ id: announcements.id }).from(announcements).where(eq(announcements.publishedBy, id)).limit(1);
     const [usedSheet] = await this.db.select({ id: attendanceSheets.id }).from(attendanceSheets).where(eq(attendanceSheets.uploadedBy, id)).limit(1);
-    if (usedProject || usedExpense || usedSaf || usedPenalty || usedSubmission || usedAnnouncement || usedSheet) {
+    const [usedDue] = await this.db.select({ id: safDues.id }).from(safDues).where(or(and(eq(safDues.studentUserId, id), eq(safDues.status, 'paid')), eq(safDues.settledBy, id))).limit(1);
+    const [usedAdj] = await this.db.select({ id: safAdjustments.id }).from(safAdjustments).where(eq(safAdjustments.recordedBy, id)).limit(1);
+    const [usedYear] = await this.db.select({ id: schoolYears.id }).from(schoolYears).where(eq(schoolYears.createdBy, id)).limit(1);
+    const [usedAttendance] = await this.db.select({ id: attendanceRecords.id }).from(attendanceRecords).where(or(eq(attendanceRecords.studentUserId, id), eq(attendanceRecords.recordedBy, id))).limit(1);
+    if (usedProject || usedExpense || usedSaf || usedPenalty || usedSubmission || usedAnnouncement || usedSheet || usedDue || usedAdj || usedYear || usedAttendance) {
       throw new ConflictException('This account has project or budget records, so it cannot be deleted. Deactivate it instead.');
     }
 
@@ -196,6 +200,7 @@ export class UsersService {
           details: sql`coalesce(${auditLogs.details}, '{}'::jsonb) || ${JSON.stringify({ deletedActor: label })}::jsonb`,
         })
         .where(eq(auditLogs.actorId, id));
+      await tx.delete(safDues).where(and(eq(safDues.studentUserId, id), eq(safDues.status, 'unpaid')));
       await tx.delete(users).where(eq(users.id, id));
     });
     await this.audit.log({
@@ -216,6 +221,10 @@ export class UsersService {
       .where(eq(users.id, id));
   }
 }
+
+
+
+
 
 
 

@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { SafService } from '../saf/saf.service';
 import { DEAN_ROLES } from '../auth/roles.decorator';
 import { DRIZZLE } from '../db/db.module';
 import type { DB } from '../db/db.module';
@@ -101,6 +102,7 @@ export class ProjectsService {
     @Inject(DRIZZLE) private readonly db: DB,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly safSvc: SafService,
   ) {}
 
   private async get(id: number) {
@@ -114,6 +116,7 @@ export class ProjectsService {
   }
 
   private async assertSafLimit(schoolYear: string, newApproved: number, excludeId?: number) {
+    await this.safSvc.refresh();
     const [alloc] = await this.db.select().from(safAllocations).where(eq(safAllocations.schoolYear, schoolYear)).limit(1);
     if (!alloc) return;
     const rows = await this.db
@@ -358,6 +361,7 @@ export class ProjectsService {
   }
 
   async saf(schoolYear?: string) {
+    await this.safSvc.refresh();
     const sy = schoolYear ?? currentSchoolYear();
     const [alloc] = await this.db.select().from(safAllocations).where(eq(safAllocations.schoolYear, sy)).limit(1);
     const approved = await this.db
@@ -402,6 +406,10 @@ export class ProjectsService {
     return this.saf(dto.schoolYear);
   }
 }
+
+
+
+
 
 
 

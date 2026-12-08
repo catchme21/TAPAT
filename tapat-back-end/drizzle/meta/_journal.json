@@ -85,6 +85,13 @@
       "when": 1796657134594,
       "tag": "0011_free_sway",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796745002090,
+      "tag": "0012_wise_guardian",
+      "breakpoints": true
     }
   ]
 }

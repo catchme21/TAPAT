@@ -1,4 +1,4 @@
-﻿import { boolean, date, integer, jsonb, numeric, pgEnum, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+﻿import { boolean, date, integer, jsonb, numeric, pgEnum, pgTable, serial, text, timestamp, unique } from "drizzle-orm/pg-core";
 
 export const userRole = pgEnum("user_role", [
   "student",
@@ -185,3 +185,51 @@ export const attendanceSheets = pgTable("attendance_sheets", {
   uploadedBy: integer("uploaded_by").notNull().references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+export const safDueStatus = pgEnum("saf_due_status", ["unpaid", "paid"]);
+
+export const schoolYears = pgTable("school_years", {
+  id: serial("id").primaryKey(),
+  label: text("label").notNull().unique(),
+  feePerStudent: numeric("fee_per_student", { precision: 12, scale: 2 }).notNull().default("0"),
+  createdBy: integer("created_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const safDues = pgTable(
+  "saf_dues",
+  {
+    id: serial("id").primaryKey(),
+    schoolYear: text("school_year").notNull(),
+    studentUserId: integer("student_user_id").notNull().references(() => users.id),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    status: safDueStatus("status").notNull().default("unpaid"),
+    paidAt: timestamp("paid_at"),
+    settledBy: integer("settled_by").references(() => users.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [unique("saf_dues_year_student").on(t.schoolYear, t.studentUserId)],
+);
+
+export const safAdjustments = pgTable("saf_adjustments", {
+  id: serial("id").primaryKey(),
+  schoolYear: text("school_year").notNull(),
+  delta: numeric("delta", { precision: 14, scale: 2 }).notNull(),
+  reason: text("reason").notNull(),
+  recordedBy: integer("recorded_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const attendanceRecords = pgTable(
+  "attendance_records",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id").notNull().references(() => projects.id),
+    studentUserId: integer("student_user_id").notNull().references(() => users.id),
+    eventDate: date("event_date").notNull(),
+    recordedBy: integer("recorded_by").notNull().references(() => users.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [unique("attendance_project_student_date").on(t.projectId, t.studentUserId, t.eventDate)],
+);

@@ -14,13 +14,19 @@ import { AttendanceDto } from './dto/attendance.dto';
 export class AttendanceController {
   constructor(private readonly svc: AttendanceService) {}
 
-  // The attendance sheet may list other students, so only the officer and the Dean can see it.
   @Get()
   @Roles('officer', 'admin_dean')
-  list(@Query('projectId') projectId?: string) {
-    return this.svc.list(Number(projectId) || undefined);
+  summary(@Query('projectId') projectId?: string) {
+    return this.svc.summary(Number(projectId) || undefined);
   }
 
+  @Get('present')
+  @Roles('officer')
+  present(@Query('projectId') projectId: string, @Query('eventDate') eventDate: string) {
+    return this.svc.present(Number(projectId) || 0, eventDate ?? '');
+  }
+
+  // The list of students who attended, with an optional photo or PDF of the paper sheet.
   @Post()
   @Roles('officer')
   @Throttle({ default: { limit: 10, ttl: 60000 } })

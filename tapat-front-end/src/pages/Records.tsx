@@ -1,13 +1,25 @@
-﻿import { useCallback, useEffect, useState, type FormEvent } from 'react'
+﻿import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import ConfirmDialog from '../components/ConfirmDialog'
 import EvidenceGallery from '../components/EvidenceGallery'
 import Modal from '../components/Modal'
+import MySafDues from '../components/MySafDues'
+import StudentPicker from '../components/StudentPicker'
 import { useAuth } from '../auth/AuthContext'
 import { api } from '../lib/api'
 import { PENALTY_LABEL, SUB_STATUS_LABEL, type Penalty, type StudentOption } from '../lib/participation'
 import { errMsg, today, type ProjectSummary } from '../lib/projects'
 
 type Action = { kind: 'accept' | 'reject' | 'settle' | 'cancel'; penalty: Penalty } | null
+type Filter = 'all' | 'unsettled' | 'pending' | 'settled' | 'excused' | 'cancelled'
+
+const FILTERS: [Filter, string][] = [
+  ['all', 'All'],
+  ['unsettled', 'Unsettled'],
+  ['pending', 'Appeal pending'],
+  ['settled', 'Settled'],
+  ['excused', 'Excused'],
+  ['cancelled', 'Cancelled'],
+]
 
 const PILL: Record<Penalty['status'], string> = {
   unsettled: 'bg-yellow-200 text-amber-900',
@@ -35,8 +47,25 @@ function IssueForm({
   const [eventName, setEventName] = useState('')
   const [eventDate, setEventDate] = useState(today())
   const [sanction, setSanction] = useState('')
+  const [present, setPresent] = useState<Set<string>>(new Set())
+  const [onlyAbsent, setOnlyAbsent] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+
+  // Students already marked present for this event and date are hidden, to make finding the absent ones quick.
+  useEffect(() => {
+    if (!projectId || !eventDate) {
+      setPresent(new Set())
+      return
+    }
+    let live = true
+    api<string[]>(`/attendance/present?projectId=${projectId}&eventDate=${eventDate}`)
+      .then((c) => live && setPresent(new Set(c)))
+      .catch(() => live && setPresent(new Set()))
+    return () => {
+      live = false
+    }
+  }, [projectId, eventDate])
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -66,15 +95,6 @@ function IssueForm({
     <Modal title="Issue Absence Citation" onClose={onClose}>
       <form onSubmit={onSubmit} className="space-y-4">
         <div>
-          <label className={label}>Absent Student</label>
-          <select className={input} value={studentCode} onChange={(e) => setStudentCode(e.target.value)} required>
-            <option value="">Select a student</option>
-            {students.map((s) => (
-              <option key={s.id} value={s.studentId}>{s.fullName} ({s.studentId})</option>
-            ))}
-          </select>
-        </div>
-        <div>
           <label className={label}>Linked CCS Event / Project (optional)</label>
           <select
             className={input}
@@ -100,6 +120,16 @@ function IssueForm({
             <label className={label}>Event Date</label>
             <input type="date" className={input} value={eventDate} onChange={(e) => setEventDate(e.target.value)} required />
           </div>
+        </div>
+        <div>
+          <label className={label}>Absent Student</label>
+          <StudentPicker students={students} value={studentCode} onChange={setStudentCode} hide={onlyAbsent ? present : undefined} />
+          {present.size > 0 && (
+            <label className="mt-2 flex items-center gap-2 text-xs text-slate-600">
+              <input type="checkbox" checked={onlyAbsent} onChange={(e) => setOnlyAbsent(e.target.checked)} className="accent-[#076137]" />
+              Hide the {present.size} student{present.size === 1 ? '' : 's'} marked present for this event on this date
+            </label>
+          )}
         </div>
         <div>
           <label className={label}>Sanction / Penalty</label>
@@ -133,6 +163,8 @@ export default function Records() {
   const [action, setAction] = useState<Action>(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
 
   const load = useCallback(async () => {
     try {
@@ -156,6 +188,15 @@ export default function Records() {
       .then((p) => setProjects(p.filter((x) => x.status === 'ongoing' || x.status === 'completed')))
       .catch(() => undefined)
   }, [isOfficer])
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return items.filter((p) => {
+      if (filter === 'pending' ? p.appeal?.status !== 'under_review' : filter !== 'all' && p.status !== filter) return false
+      if (!q) return true
+      return [p.studentName, p.studentCode, p.eventName, p.sanction].some((v) => v.toLowerCase().includes(q))
+    })
+  }, [items, search, filter])
 
   function closeAction() {
     setAction(null)
@@ -280,13 +321,40 @@ export default function Records() {
         </div>
       </div>
 
+      {!isOfficer && <MySafDues />}
+
+      {isOfficer && (
+        <div className="rounded-2xl bg-white p-4 shadow">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search a student's name or ID, an event, or a sanction"
+            className="w-full rounded-lg border border-slate-300 bg-[#e4eef8] px-4 py-3 outline-none focus:ring-2 focus:ring-brand"
+          />
+          <div className="mt-3 flex flex-wrap gap-2">
+            {FILTERS.map(([key, name]) => (
+              <button
+                key={key}
+                onClick={() => setFilter(key)}
+                className={`rounded-full px-4 py-1.5 text-sm font-bold ${filter === key ? 'bg-slate-900 text-white' : 'bg-[#e4eef8] text-slate-700'}`}
+              >
+                {name}
+              </button>
+            ))}
+            <span className="ml-auto self-center text-xs text-slate-500">
+              Showing {visible.length} of {items.length}
+            </span>
+          </div>
+        </div>
+      )}
+
       {loading ? (
         <p className="text-slate-500">Loading...</p>
-      ) : items.length === 0 ? (
-        <p className="rounded-2xl bg-white p-6 text-slate-500 shadow">No citations on record.</p>
+      ) : visible.length === 0 ? (
+        <p className="rounded-2xl bg-white p-6 text-slate-500 shadow">{items.length === 0 ? 'No citations on record.' : 'No citation matches your search.'}</p>
       ) : (
         <div className="grid gap-5 lg:grid-cols-2">
-          {items.map((p) => {
+          {visible.map((p) => {
             const pending = p.appeal?.status === 'under_review'
             return (
               <div key={p.id} className="rounded-2xl bg-white p-5 shadow">
@@ -359,4 +427,3 @@ export default function Records() {
     </div>
   )
 }
-

@@ -16,6 +16,7 @@ import { OverviewModule } from './overview/overview.module';
 import { ParticipationModule } from './participation/participation.module';
 import { ProjectsModule } from './projects/projects.module';
 import { ReportsModule } from './reports/reports.module';
+import { SafModule } from './saf/saf.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -27,6 +28,7 @@ import { UsersModule } from './users/users.module';
     AuthModule,
     AuditModule,
     NotificationsModule,
+    SafModule,
     ProjectsModule,
     OverviewModule,
     ParticipationModule,

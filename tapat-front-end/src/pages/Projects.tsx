@@ -1,5 +1,5 @@
 ﻿import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import ExpenseForm from '../components/ExpenseForm'
 import ProjectDetail from '../components/ProjectDetail'
 import ProjectForm from '../components/ProjectForm'
@@ -116,10 +116,10 @@ export default function Projects() {
           <div className="rounded-xl bg-[#0b3522] p-4 text-white">
             <div className="text-xs text-emerald-200">Approved CCS SAF</div>
             <div className="text-2xl font-extrabold">{peso(saf?.allocation)}</div>
-            {isAdmin && (
-              <button onClick={() => setModal({ type: 'saf' })} className="mt-1 text-xs font-bold text-accent hover:underline">
-                {saf?.allocation == null ? 'Set allocation' : 'Edit allocation'}
-              </button>
+            {isOfficer && (
+              <Link to="/app/saf" className="mt-1 block text-xs font-bold text-accent hover:underline">
+                Manage SAF
+              </Link>
             )}
           </div>
           <div className="rounded-xl bg-slate-50 p-4">
@@ -294,6 +294,8 @@ export default function Projects() {
     </div>
   )
 }
+
+
 
 
 

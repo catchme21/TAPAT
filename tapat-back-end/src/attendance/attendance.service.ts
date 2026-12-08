@@ -1,13 +1,12 @@
 ﻿import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 import { mkdir, unlink, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { AuditService } from '../audit/audit.service';
 import { DRIZZLE } from '../db/db.module';
 import type { DB } from '../db/db.module';
-import { attendanceSheets, penalties, projects, users } from '../db/schema';
-import { NotificationsService } from '../notifications/notifications.service';
+import { attendanceRecords, attendanceSheets, projects, users } from '../db/schema';
 import type { Actor } from '../projects/projects.service';
 import type { AttendanceDto } from './dto/attendance.dto';
 
@@ -35,58 +34,69 @@ export class AttendanceService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DB,
     private readonly audit: AuditService,
-    private readonly notifications: NotificationsService,
   ) {}
 
+  // Attendance is a list of the students who attended. Nobody is cited here:
+  // the officer cites absent students separately with Issue Citation.
   async upload(dto: AttendanceDto, file: UploadedSheet | undefined, actor: Actor, ip?: string) {
-    if (!file) throw new BadRequestException('Attach the attendance sheet');
-    const kind = detectFile(file.buffer);
-    if (!kind) throw new BadRequestException('The attendance sheet must be a JPG, PNG, WEBP or PDF file');
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(dto.studentCodes);
+    } catch {
+      throw new BadRequestException('The attendee list is not valid');
+    }
+    if (!Array.isArray(parsed) || !parsed.every((c) => typeof c === 'string' && c.length > 0 && c.length <= 50)) {
+      throw new BadRequestException('The attendee list is not valid');
+    }
+    const codes = Array.from(new Set((parsed as string[]).map((c) => c.trim()).filter(Boolean)));
+    if (codes.length === 0) throw new BadRequestException('Select at least one student who attended');
+    if (codes.length > 2000) throw new BadRequestException('Too many students in one list');
 
     const [project] = await this.db.select().from(projects).where(eq(projects.id, dto.projectId)).limit(1);
     if (!project) throw new NotFoundException('Project not found');
     if (project.status !== 'ongoing' && project.status !== 'completed') {
-      throw new BadRequestException('Attendance can only be uploaded for approved projects');
+      throw new BadRequestException('Attendance can only be recorded for approved projects');
     }
 
-    let student: { id: number; studentId: string } | undefined;
-    if (dto.studentCode?.trim()) {
-      if (!dto.sanction?.trim()) throw new BadRequestException('Enter the sanction for the absent student');
-      const [s] = await this.db
-        .select({ id: users.id, studentId: users.studentId })
-        .from(users)
-        .where(and(eq(users.studentId, dto.studentCode.trim()), eq(users.role, 'student')))
-        .limit(1);
-      if (!s) throw new BadRequestException('No student account has that ID');
-      student = s;
-    }
+    const studs = await this.db
+      .select({ id: users.id, studentId: users.studentId })
+      .from(users)
+      .where(and(eq(users.role, 'student'), inArray(users.studentId, codes)));
+    const found = new Set(studs.map((s) => s.studentId));
+    const unknown = codes.filter((c) => !found.has(c));
+    if (unknown.length) throw new BadRequestException(`No student account has the ID: ${unknown.slice(0, 5).join(', ')}`);
 
-    const storedName = `${randomUUID()}.${kind.ext}`;
-    const path = join(DIR, storedName);
-    await mkdir(DIR, { recursive: true });
-    await writeFile(path, file.buffer, { flag: 'wx' });
+    let kind: { mime: string; ext: string } | null = null;
+    if (file) {
+      kind = detectFile(file.buffer);
+      if (!kind) throw new BadRequestException('The attendance sheet must be a JPG, PNG, WEBP or PDF file');
+    }
+    let path: string | null = null;
+    let storedName = '';
+    if (file && kind) {
+      storedName = `${randomUUID()}.${kind.ext}`;
+      path = join(DIR, storedName);
+      await mkdir(DIR, { recursive: true });
+      await writeFile(path, file.buffer, { flag: 'wx' });
+    }
 
     try {
       const result = await this.db.transaction(async (tx) => {
-        const [sheet] = await tx
-          .insert(attendanceSheets)
-          .values({ projectId: project.id, storedName, originalName: file.originalname.slice(0, 200), mimeType: kind.mime, sizeBytes: file.size, uploadedBy: actor.sub })
-          .returning({ id: attendanceSheets.id });
+        const inserted = await tx
+          .insert(attendanceRecords)
+          .values(studs.map((s) => ({ projectId: project.id, studentUserId: s.id, eventDate: dto.eventDate, recordedBy: actor.sub })))
+          .onConflictDoNothing()
+          .returning({ id: attendanceRecords.id });
 
-        let penaltyId: number | null = null;
-        if (student) {
-          const [pen] = await tx
-            .insert(penalties)
-            .values({
-              studentUserId: student.id,
-              projectId: project.id,
-              eventName: project.title,
-              eventDate: dto.eventDate ?? new Date().toISOString().slice(0, 10),
-              sanction: dto.sanction!.trim(),
-              issuedBy: actor.sub,
-            })
-            .returning({ id: penalties.id });
-          penaltyId = pen.id;
+        if (file && kind) {
+          await tx.insert(attendanceSheets).values({
+            projectId: project.id,
+            storedName,
+            originalName: file.originalname.slice(0, 200),
+            mimeType: kind.mime,
+            sizeBytes: file.size,
+            uploadedBy: actor.sub,
+          });
         }
 
         // The attendance requirement on the project's checklist is ticked, which updates the TCS.
@@ -95,45 +105,64 @@ export class AttendanceService {
         const changed = updated.some((d, i) => d.done !== project.deliverables[i].done);
         if (changed) await tx.update(projects).set({ deliverables: updated, updatedAt: new Date() }).where(eq(projects.id, project.id));
 
-        return { sheetId: sheet.id, penaltyId, requirement: !hasReq ? 'none' : changed ? 'updated' : 'already done' };
+        return {
+          recorded: inserted.length,
+          alreadyRecorded: studs.length - inserted.length,
+          requirement: !hasReq ? 'none' : changed ? 'updated' : 'already done',
+        };
       });
 
       await this.audit.log({
         actorId: actor.sub,
-        action: 'attendance_uploaded',
+        action: 'attendance_recorded',
         targetType: 'project',
         targetId: String(project.id),
-        details: { cited: !!student, requirement: result.requirement },
+        details: { eventDate: dto.eventDate, attendees: result.recorded, sheet: !!file, requirement: result.requirement },
         ip,
       });
-      if (student) {
-        await this.notifications.notifyUsers([student.id], 'New attendance citation', `You were marked absent at ${project.title}. You may appeal it.`, '/app/records');
-      }
       return result;
     } catch (e) {
-      await unlink(path).catch(() => undefined);
+      if (path) await unlink(path).catch(() => undefined);
       throw e;
     }
   }
 
-  async list(projectId?: number) {
+  async summary(projectId?: number) {
+    if (!projectId) return { sessions: [], sheets: [] };
+    const sessions = await this.db
+      .select({ eventDate: attendanceRecords.eventDate, n: count() })
+      .from(attendanceRecords)
+      .where(eq(attendanceRecords.projectId, projectId))
+      .groupBy(attendanceRecords.eventDate)
+      .orderBy(desc(attendanceRecords.eventDate));
     const rows = await this.db
-      .select({ s: attendanceSheets, by: users.fullName, title: projects.title })
+      .select({ s: attendanceSheets, by: users.fullName })
       .from(attendanceSheets)
       .innerJoin(users, eq(attendanceSheets.uploadedBy, users.id))
-      .innerJoin(projects, eq(attendanceSheets.projectId, projects.id))
-      .where(projectId ? eq(attendanceSheets.projectId, projectId) : undefined)
+      .where(eq(attendanceSheets.projectId, projectId))
       .orderBy(desc(attendanceSheets.createdAt));
-    return rows.map((r) => ({
-      id: r.s.id,
-      projectId: r.s.projectId,
-      projectTitle: r.title,
-      originalName: r.s.originalName,
-      mimeType: r.s.mimeType,
-      sizeBytes: r.s.sizeBytes,
-      uploadedByName: r.by,
-      createdAt: r.s.createdAt,
-    }));
+    return {
+      sessions: sessions.map((s) => ({ eventDate: s.eventDate, count: Number(s.n) })),
+      sheets: rows.map((r) => ({
+        id: r.s.id,
+        projectId: r.s.projectId,
+        originalName: r.s.originalName,
+        mimeType: r.s.mimeType,
+        uploadedByName: r.by,
+        createdAt: r.s.createdAt,
+      })),
+    };
+  }
+
+  // Student IDs marked present for one event on one date. Issue Citation uses it to hide them.
+  async present(projectId: number, eventDate: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) throw new BadRequestException('Invalid date');
+    const rows = await this.db
+      .select({ code: users.studentId })
+      .from(attendanceRecords)
+      .innerJoin(users, eq(attendanceRecords.studentUserId, users.id))
+      .where(and(eq(attendanceRecords.projectId, projectId), eq(attendanceRecords.eventDate, eventDate)));
+    return rows.map((r) => r.code);
   }
 
   async getFile(id: number) {

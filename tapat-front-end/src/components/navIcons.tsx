@@ -79,7 +79,15 @@ export const BellIcon = () => (
   </svg>
 )
 
+const CoinIcon = () => (
+  <svg {...base}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.5 0-2.5.8-2.5 2s1 1.8 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.1 0-2-.4-2.5-1.2M12 6.5V8m0 8v1.5" />
+  </svg>
+)
+
 export const NAV_ICONS: Record<string, () => ReactElement> = {
+  '/app/saf': CoinIcon,
   '/app': DashboardIcon,
   '/app/projects': FolderChartIcon,
   '/app/records': FileCheckIcon,
@@ -89,3 +97,4 @@ export const NAV_ICONS: Record<string, () => ReactElement> = {
   '/app/users': UsersIcon,
   '/app/security': ShieldIcon,
 }
+

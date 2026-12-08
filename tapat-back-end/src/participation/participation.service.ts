@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import { mkdir, unlink, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { DRIZZLE } from '../db/db.module';
 import type { DB } from '../db/db.module';
 import { penalties, projects, submissionFiles, submissions, users } from '../db/schema';
@@ -46,6 +47,7 @@ export class ParticipationService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DB,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private log(actor: Actor, action: string, targetType: string, targetId: number, details?: Record<string, unknown>, ip?: string) {
@@ -128,6 +130,7 @@ export class ParticipationService {
       })
       .returning({ id: penalties.id });
     await this.log(actor, 'penalty_issued', 'penalty', p.id, { student: student.studentId, event: dto.eventName.trim() }, ip);
+    await this.notifications.notifyUsers([student.id], 'New attendance citation', `You were cited for ${dto.eventName.trim()}. You may appeal it.`, '/app/records');
     return { id: p.id };
   }
 
@@ -261,6 +264,13 @@ export class ParticipationService {
       });
 
       await this.log(actor, 'submission_created', 'submission', created.id, { type: dto.type, evidence: rows.length }, ip);
+      await this.notifications.notifyRoles(
+        dto.type === 'appeal' ? ['officer'] : ['officer', 'admin_dean'],
+        dto.type === 'appeal' ? 'New excuse appeal' : `New ${dto.type}`,
+        dto.title.trim(),
+        dto.type === 'appeal' ? '/app/records' : '/app/voice',
+        actor.sub,
+      );
       return { id: created.id };
     } catch (e) {
       // Nothing is kept if saving failed halfway.
@@ -297,7 +307,18 @@ export class ParticipationService {
       await this.db.update(penalties).set({ status: 'excused', updatedAt: new Date() }).where(eq(penalties.id, s.penaltyId));
     }
     await this.log(actor, s.type === 'appeal' ? 'appeal_decided' : 'submission_reviewed', 'submission', id, { decision: dto.decision }, ip);
+    await this.notifications.notifyUsers(
+      [s.submittedBy],
+      s.type === 'appeal' ? `Your excuse appeal was ${dto.decision}` : `Your ${s.type} was ${dto.decision}`,
+      response || s.title,
+      s.type === 'appeal' ? '/app/records' : '/app/voice',
+    );
     return { id, status: dto.decision };
   }
 }
+
+
+
+
+
 

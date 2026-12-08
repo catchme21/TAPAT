@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import ExpenseForm from '../components/ExpenseForm'
 import ProjectDetail from '../components/ProjectDetail'
 import ProjectForm from '../components/ProjectForm'
+import AttendanceForm from '../components/AttendanceForm'
 import SafForm from '../components/SafForm'
 import StatusBadge from '../components/StatusBadge'
 import { useAuth } from '../auth/AuthContext'
@@ -41,6 +42,7 @@ export default function Projects() {
   const [modal, setModal] = useState<ModalState>(openId ? { type: 'detail', id: openId } : null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [attendance, setAttendance] = useState(false)
 
   const loadProjects = useCallback(async () => {
     try {
@@ -163,6 +165,9 @@ export default function Projects() {
       <div className="flex flex-wrap items-center gap-3">
         {isOfficer && (
           <>
+            <button onClick={() => setAttendance(true)} className="rounded-full bg-slate-900 px-5 py-2.5 text-sm font-bold text-yellow-300 shadow hover:brightness-125">
+              Upload Attendance
+            </button>
             <button onClick={() => setModal({ type: 'create' })} className="rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-slate-900 shadow hover:brightness-95">
               + Create Project
             </button>
@@ -264,6 +269,7 @@ export default function Projects() {
           }}
         />
       )}
+      {attendance && <AttendanceForm projects={approvedProjects} onClose={() => setAttendance(false)} onSaved={reload} />}
       {modal?.type === 'saf' && (
         <SafForm
           schoolYear={sy}
@@ -288,5 +294,9 @@ export default function Projects() {
     </div>
   )
 }
+
+
+
+
 
 

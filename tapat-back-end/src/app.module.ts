@@ -6,13 +6,16 @@ import { AiModule } from './ai/ai.module';
 import { AnnouncementsModule } from './announcements/announcements.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AttendanceModule } from './attendance/attendance.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AppThrottlerGuard } from './common/app-throttler.guard';
 import { DbModule } from './db/db.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { OverviewModule } from './overview/overview.module';
 import { ParticipationModule } from './participation/participation.module';
 import { ProjectsModule } from './projects/projects.module';
+import { ReportsModule } from './reports/reports.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -23,11 +26,14 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     AuthModule,
     AuditModule,
+    NotificationsModule,
     ProjectsModule,
     OverviewModule,
     ParticipationModule,
     AnnouncementsModule,
     AiModule,
+    ReportsModule,
+    AttendanceModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: AppThrottlerGuard }],

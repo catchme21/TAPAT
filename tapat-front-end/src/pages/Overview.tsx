@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import AnnouncementsCard from '../components/AnnouncementsCard'
+import ReportsCard from '../components/ReportsCard'
 import Modal from '../components/Modal'
 import StatusBadge from '../components/StatusBadge'
 import { useAuth } from '../auth/AuthContext'
@@ -119,18 +120,42 @@ export default function Overview() {
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard title="APPROVED CCS SAF" value={peso(saf.allocation)} sub={`Academic Year ${longSy} Allocation`} />
+      
+      {isDean && <ReportsCard schoolYear={sy} />}
+
+      {/* Dashboard Summary Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          title="APPROVED CCS SAF"
+          value={peso(saf.allocation)}
+          sub={`Academic Year ${longSy} Allocation`}
+        />
+
         <StatCard
           title="RECORDED EXPENSES"
           value={peso(saf.disbursed)}
-          sub={utilization != null ? `${utilization}% utilized with verified receipts` : 'No allocation set yet'}
+          sub={
+            utilization != null
+              ? `${utilization}% utilized with verified receipts`
+              : 'No allocation set yet'
+          }
           subClass="text-orange-700"
         />
-        <StatCard title="REMAINING BALANCE" value={peso(saf.remainingBalance)} sub="Auto-reconciled with project ledger" subClass="text-emerald-700" />
+
+        <StatCard
+          title="REMAINING BALANCE"
+          value={peso(saf.remainingBalance)}
+          sub="Auto-reconciled with project ledger"
+          subClass="text-emerald-700"
+        />
+
         <div className="rounded-2xl bg-[#0b3522] p-5 text-white shadow">
-          <div className="text-sm font-bold text-accent">Transparency Completeness Score (TCS)</div>
-          <div className="mt-2 text-4xl font-extrabold">{pct(tcs.overall.percent)}</div>
+          <div className="text-sm font-bold text-accent">
+            Transparency Completeness Score (TCS)
+          </div>
+          <div className="mt-2 text-4xl font-extrabold">
+            {pct(tcs.overall.percent)}
+          </div>
           <div className="mt-1 text-xs text-emerald-300">
             {sem} Sem: {pct(tcs.semester.percent)} &bull; SY {shortSy}: {pct(tcs.schoolYear.percent)}
           </div>
@@ -270,4 +295,5 @@ export default function Overview() {
     </div>
   )
 }
+
 

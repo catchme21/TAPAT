@@ -1,6 +1,7 @@
 ﻿import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { DRIZZLE } from '../db/db.module';
 import type { DB } from '../db/db.module';
 import { announcements } from '../db/schema';
@@ -23,6 +24,7 @@ export class AnnouncementsService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DB,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private log(actor: Actor, action: string, id: number, details?: Record<string, unknown>, ip?: string) {
@@ -66,6 +68,7 @@ export class AnnouncementsService {
       })
       .returning();
     await this.log(actor, 'announcement_published', a.id, { title: a.title }, ip);
+    await this.notifications.notifyRoles(['student', 'instructor', 'officer', 'admin_dean'], `New ${a.kind === 'memo' ? 'memo' : 'event'}: ${a.title}`, a.eventDate, '/app/events', actor.sub);
     return view(a);
   }
 
@@ -92,3 +95,6 @@ export class AnnouncementsService {
     return { id };
   }
 }
+
+
+

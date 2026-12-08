@@ -2,6 +2,7 @@
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { DEAN_ROLES } from '../auth/roles.decorator';
 import { DRIZZLE } from '../db/db.module';
 import type { DB } from '../db/db.module';
@@ -99,6 +100,7 @@ export class ProjectsService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DB,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private async get(id: number) {
@@ -187,6 +189,7 @@ export class ProjectsService {
       })
       .returning();
     await this.log(actor, 'project_submitted', 'project', p.id, { proposedBudget: dto.proposedBudget }, ip);
+    await this.notifications.notifyRoles(['admin_dean'], 'New project submitted', `${p.title} is waiting for your review.`, `/app/projects?open=${p.id}`, actor.sub);
     return summarize(p, []);
   }
 
@@ -239,6 +242,7 @@ export class ProjectsService {
         .set({ status: 'rejected', remarks: dto.remarks.trim(), reviewedBy: actor.sub, reviewedAt: new Date(), updatedAt: new Date() })
         .where(eq(projects.id, id));
       await this.log(actor, 'project_rejected', 'project', id, undefined, ip);
+      await this.notifications.notifyUsers([p.createdBy], 'Your project was rejected', `${p.title}: ${dto.remarks.trim()}`, `/app/projects?open=${id}`);
       return { id, status: 'rejected' };
     }
 
@@ -258,6 +262,7 @@ export class ProjectsService {
       })
       .where(eq(projects.id, id));
     await this.log(actor, 'project_accepted', 'project', id, { approvedBudget: approved }, ip);
+    await this.notifications.notifyUsers([p.createdBy], 'Your project was accepted', `${p.title} is now approved. You can record expenses.`, `/app/projects?open=${id}`);
     return { id, status: 'ongoing' };
   }
 
@@ -397,5 +402,10 @@ export class ProjectsService {
     return this.saf(dto.schoolYear);
   }
 }
+
+
+
+
+
 
 

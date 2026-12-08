@@ -4,14 +4,14 @@ import { useAuth } from '../auth/AuthContext'
 import { useIdleLogout } from '../auth/useIdleLogout'
 import { NAV, ROLE_LABEL } from '../auth/roles'
 import AssistantPanel from '../components/AssistantPanel'
-import { BellIcon, NAV_ICONS } from '../components/navIcons'
+import NotificationBell from '../components/NotificationBell'
+import { NAV_ICONS } from '../components/navIcons'
 
 export default function AppShell() {
   const { user, logout } = useAuth()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const [bellOpen, setBellOpen] = useState(false)
   const [logoOk, setLogoOk] = useState(true)
   const [aiOpen, setAiOpen] = useState(false)
 
@@ -146,24 +146,7 @@ export default function AppShell() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-3">
-            <div className="relative">
-              <button
-                onClick={() => setBellOpen((o) => !o)}
-                aria-label="Notifications"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-100 text-slate-800 hover:bg-sky-200"
-              >
-                <BellIcon />
-              </button>
-              {bellOpen && (
-                <>
-                  <div className="fixed inset-0 z-30" onClick={() => setBellOpen(false)} />
-                  <div className="absolute right-0 top-12 z-40 w-72 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-xl">
-                    <div className="font-extrabold text-slate-900">Notifications</div>
-                    <p className="mt-1 text-slate-500">No notifications yet. They will appear here once the notifications module is built.</p>
-                  </div>
-                </>
-              )}
-            </div>
+            <NotificationBell />
             <button onClick={onLogout} className="rounded-full bg-danger px-4 py-1.5 text-xs font-bold text-white">
               LOGOUT
             </button>

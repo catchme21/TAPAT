@@ -200,7 +200,7 @@ export class UsersService {
           details: sql`coalesce(${auditLogs.details}, '{}'::jsonb) || ${JSON.stringify({ deletedActor: label })}::jsonb`,
         })
         .where(eq(auditLogs.actorId, id));
-      await tx.delete(safDues).where(and(eq(safDues.studentUserId, id), eq(safDues.status, 'unpaid')));
+      await tx.delete(safDues).where(and(eq(safDues.studentUserId, id), or(eq(safDues.status, 'unpaid'), eq(safDues.status, 'cancelled'))));
       await tx.delete(users).where(eq(users.id, id));
     });
     await this.audit.log({
@@ -221,6 +221,7 @@ export class UsersService {
       .where(eq(users.id, id));
   }
 }
+
 
 
 

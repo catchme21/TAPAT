@@ -7,6 +7,8 @@ import { expenses, projects, safAdjustments, safAllocations, safDues, schoolYear
 import { NotificationsService } from '../notifications/notifications.service';
 import type { Actor } from '../projects/projects.service';
 
+type Sem = '1st' | '2nd';
+
 const PESO = '\u20B1';
 const fmt = (n: number) => `${PESO}${n.toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 const money = (n: number) => n.toFixed(2);
@@ -18,10 +20,17 @@ function validYear(label: string) {
   return !!m && Number(m[2]) === Number(m[1]) + 1;
 }
 
+export interface SemStats {
+  collected: number;
+  paidCount: number;
+  dueCount: number;
+}
+
 export interface YearSummary {
   schoolYear: string;
   managed: boolean;
-  feePerStudent: number | null;
+  fee1st: number | null;
+  fee2nd: number | null;
   carryIn: number;
   collected: number;
   adjustments: number;
@@ -31,6 +40,7 @@ export interface YearSummary {
   remaining: number;
   paidCount: number;
   dueCount: number;
+  semesters: { '1st': SemStats; '2nd': SemStats };
 }
 
 @Injectable()
@@ -43,9 +53,9 @@ export class SafService implements OnModuleInit {
     private readonly notifications: NotificationsService,
   ) {}
 
-  // Allocations set before payments were tracked are kept, as a recorded adjustment.
   async onModuleInit() {
     try {
+      // Allocations set before payments were tracked are kept, as a recorded adjustment.
       const allocRows = await this.db.select().from(safAllocations);
       for (const a of allocRows) {
         if (Number(a.amount) === 0) continue;
@@ -66,13 +76,31 @@ export class SafService implements OnModuleInit {
           recordedBy: by,
         });
       }
+
+      // School years made before contributions were per semester: the one fee applies to both semesters.
+      const yrs = await this.db.select().from(schoolYears);
+      for (const y of yrs) {
+        if (Number(y.fee1st) === 0 && Number(y.fee2nd) === 0 && Number(y.feePerStudent) > 0) {
+          await this.db.update(schoolYears).set({ fee1st: y.feePerStudent, fee2nd: y.feePerStudent }).where(eq(schoolYears.id, y.id));
+          const first = await this.db
+            .select({ studentUserId: safDues.studentUserId })
+            .from(safDues)
+            .where(and(eq(safDues.schoolYear, y.label), eq(safDues.semester, '1st'), eq(safDues.manual, false)));
+          if (first.length) {
+            await this.db
+              .insert(safDues)
+              .values(first.map((d) => ({ schoolYear: y.label, semester: '2nd' as const, studentUserId: d.studentUserId, amount: y.feePerStudent })))
+              .onConflictDoNothing();
+          }
+        }
+      }
       await this.refresh();
     } catch (e) {
       this.logger.warn(`SAF startup check failed: ${(e as Error).message}`);
     }
   }
 
-  // Allocation of a year = balance carried in + paid student contributions + officer adjustments.
+  // Allocation of a year = balance carried in + paid contributions (both semesters) + officer adjustments.
   private async computeAll() {
     const [yearRows, allocRows, adjRows, dueRows, projRows] = await Promise.all([
       this.db.select().from(schoolYears),
@@ -101,9 +129,15 @@ export class SafService implements OnModuleInit {
     let carry = 0;
     for (const y of labels) {
       const info = yearRows.find((r) => r.label === y);
-      const dues = dueRows.filter((d) => d.schoolYear === y);
-      const paid = dues.filter((d) => d.status === 'paid');
-      const collected = sum(paid.map((d) => Number(d.amount)));
+      const live = dueRows.filter((d) => d.schoolYear === y && d.status !== 'cancelled');
+      const stats = (sem: Sem): SemStats => {
+        const s = live.filter((d) => d.semester === sem);
+        const paid = s.filter((d) => d.status === 'paid');
+        return { collected: r2(sum(paid.map((d) => Number(d.amount)))), paidCount: paid.length, dueCount: s.length };
+      };
+      const s1 = stats('1st');
+      const s2 = stats('2nd');
+      const collected = r2(s1.collected + s2.collected);
       const adjustments = sum(adjRows.filter((a) => a.schoolYear === y).map((a) => Number(a.delta)));
       const yearProjects = approved.filter((p) => p.schoolYear === y);
       const projIds = yearProjects.map((p) => p.id);
@@ -113,16 +147,18 @@ export class SafService implements OnModuleInit {
       out.set(y, {
         schoolYear: y,
         managed: !!info || allocRows.some((a) => a.schoolYear === y),
-        feePerStudent: info ? Number(info.feePerStudent) : null,
+        fee1st: info ? Number(info.fee1st) : null,
+        fee2nd: info ? Number(info.fee2nd) : null,
         carryIn: r2(carry),
-        collected: r2(collected),
+        collected,
         adjustments: r2(adjustments),
         total,
         disbursed: r2(disbursed),
         approvedToProjects: r2(sum(yearProjects.map((p) => Number(p.approvedBudget ?? 0)))),
         remaining,
-        paidCount: paid.length,
-        dueCount: dues.length,
+        paidCount: s1.paidCount + s2.paidCount,
+        dueCount: s1.dueCount + s2.dueCount,
+        semesters: { '1st': s1, '2nd': s2 },
       });
       carry = Math.max(0, remaining); // what is left becomes the opening balance of the next school year
     }
@@ -144,25 +180,20 @@ export class SafService implements OnModuleInit {
     }
   }
 
-  private async latestLabel() {
-    const rows = await this.db.select({ label: schoolYears.label }).from(schoolYears).orderBy(desc(schoolYears.label)).limit(1);
-    return rows[0]?.label ?? null;
-  }
-
-  // Every active student gets a contribution record for the school year.
-  private async ensureDues(label: string) {
-    const [y] = await this.db.select().from(schoolYears).where(eq(schoolYears.label, label)).limit(1);
-    if (!y) return 0;
-    const fee = Number(y.feePerStudent);
+  // Used only when a school year (or a semester fee) is first opened. Students who arrive later are added by hand.
+  private async createSemesterDues(label: string, sem: Sem, fee: number) {
     if (fee <= 0) return 0;
     const students = await this.db.select({ id: users.id }).from(users).where(and(eq(users.role, 'student'), eq(users.status, 'active')));
-    const existing = await this.db.select({ id: safDues.studentUserId }).from(safDues).where(eq(safDues.schoolYear, label));
+    const existing = await this.db
+      .select({ id: safDues.studentUserId })
+      .from(safDues)
+      .where(and(eq(safDues.schoolYear, label), eq(safDues.semester, sem)));
     const have = new Set(existing.map((e) => e.id));
     const missing = students.filter((s) => !have.has(s.id));
     if (missing.length) {
       await this.db
         .insert(safDues)
-        .values(missing.map((s) => ({ schoolYear: label, studentUserId: s.id, amount: money(fee) })))
+        .values(missing.map((s) => ({ schoolYear: label, semester: sem, studentUserId: s.id, amount: money(fee) })))
         .onConflictDoNothing();
     }
     return missing.length;
@@ -180,26 +211,33 @@ export class SafService implements OnModuleInit {
     return s;
   }
 
-  async createYear(schoolYear: string, fee: number, actor: Actor, ip?: string) {
+  async createYear(schoolYear: string, fee1st: number, fee2nd: number, actor: Actor, ip?: string) {
     const label = schoolYear.trim();
     if (!validYear(label)) throw new BadRequestException('Use a school year like 2027-2028 (the second year must follow the first)');
     const [exists] = await this.db.select({ id: schoolYears.id }).from(schoolYears).where(eq(schoolYears.label, label)).limit(1);
     if (exists) throw new ConflictException('This school year already exists');
-    await this.db.insert(schoolYears).values({ label, feePerStudent: money(fee), createdBy: actor.sub });
-    const created = await this.ensureDues(label);
+    await this.db.insert(schoolYears).values({
+      label,
+      feePerStudent: money(fee1st),
+      fee1st: money(fee1st),
+      fee2nd: money(fee2nd),
+      createdBy: actor.sub,
+    });
+    const c1 = await this.createSemesterDues(label, '1st', fee1st);
+    const c2 = await this.createSemesterDues(label, '2nd', fee2nd);
     await this.audit.log({
       actorId: actor.sub,
       action: 'school_year_created',
       targetType: 'saf',
       targetId: label,
-      details: { fee, dues: created },
+      details: { fee1st, fee2nd, dues: c1 + c2 },
       ip,
     });
-    if (created > 0) {
+    if (c1 + c2 > 0) {
       await this.notifications.notifyRoles(
         ['student'],
-        `SAF contribution for SY ${label}`,
-        `Your SAF contribution is ${fmt(fee)}. Pay the CSC-CCS Officer, who will record it.`,
+        `SAF contributions for SY ${label}`,
+        `1st semester ${fmt(fee1st)}, 2nd semester ${fmt(fee2nd)}. Pay the CSC-CCS Officer before or after each semester starts. The officer will record it.`,
         '/app/records',
       );
     }
@@ -207,33 +245,43 @@ export class SafService implements OnModuleInit {
     return this.year(label);
   }
 
-  async updateYear(label: string, fee: number, actor: Actor, ip?: string) {
+  async updateYear(label: string, fee1st: number, fee2nd: number, actor: Actor, ip?: string) {
     const [y] = await this.db.select().from(schoolYears).where(eq(schoolYears.label, label)).limit(1);
     if (!y) throw new NotFoundException('This school year is not set up for SAF yet');
-    const before = Number(y.feePerStudent);
-    await this.db.update(schoolYears).set({ feePerStudent: money(fee) }).where(eq(schoolYears.label, label));
     await this.db
-      .update(safDues)
-      .set({ amount: money(fee), updatedAt: new Date() })
-      .where(and(eq(safDues.schoolYear, label), eq(safDues.status, 'unpaid')));
-    if (label === (await this.latestLabel())) await this.ensureDues(label);
+      .update(schoolYears)
+      .set({ feePerStudent: money(fee1st), fee1st: money(fee1st), fee2nd: money(fee2nd) })
+      .where(eq(schoolYears.label, label));
+    for (const [sem, fee] of [['1st', fee1st], ['2nd', fee2nd]] as [Sem, number][]) {
+      // Unpaid, non-manual contributions follow the new amount. Paid and manual ones keep theirs.
+      await this.db
+        .update(safDues)
+        .set({ amount: money(fee), updatedAt: new Date() })
+        .where(and(eq(safDues.schoolYear, label), eq(safDues.semester, sem), eq(safDues.status, 'unpaid'), eq(safDues.manual, false)));
+      const [any] = await this.db
+        .select({ id: safDues.id })
+        .from(safDues)
+        .where(and(eq(safDues.schoolYear, label), eq(safDues.semester, sem)))
+        .limit(1);
+      if (!any) await this.createSemesterDues(label, sem, fee);
+    }
     await this.audit.log({
       actorId: actor.sub,
       action: 'school_year_fee_changed',
       targetType: 'saf',
       targetId: label,
-      details: { from: before, to: fee },
+      details: { from: { fee1st: Number(y.fee1st), fee2nd: Number(y.fee2nd) }, to: { fee1st, fee2nd } },
       ip,
     });
     await this.refresh();
     return this.year(label);
   }
 
-  async dues(label: string, q?: string, status?: string) {
+  async dues(label: string, q?: string, status?: string, semester?: string) {
     if (!validYear(label)) throw new BadRequestException('Invalid school year');
-    if (label === (await this.latestLabel())) await this.ensureDues(label);
     const conds = [eq(safDues.schoolYear, label)];
-    if (status === 'paid' || status === 'unpaid') conds.push(eq(safDues.status, status));
+    if (status === 'paid' || status === 'unpaid' || status === 'cancelled') conds.push(eq(safDues.status, status));
+    if (semester === '1st' || semester === '2nd') conds.push(eq(safDues.semester, semester));
     const term = (q ?? '').replace(/[%_\\]/g, '').trim();
     if (term) {
       const like = `%${term}%`;
@@ -244,14 +292,17 @@ export class SafService implements OnModuleInit {
       .from(safDues)
       .innerJoin(users, eq(safDues.studentUserId, users.id))
       .where(and(...conds))
-      .orderBy(asc(users.fullName))
-      .limit(300);
+      .orderBy(asc(users.fullName), asc(safDues.semester))
+      .limit(400);
     return rows.map((r) => ({
       id: r.d.id,
       studentCode: r.code,
       studentName: r.name,
+      semester: r.d.semester,
       amount: Number(r.d.amount),
       status: r.d.status,
+      manual: r.d.manual,
+      note: r.d.note,
       paidAt: r.d.paidAt,
     }));
   }
@@ -260,6 +311,7 @@ export class SafService implements OnModuleInit {
   async setDueStatus(id: number, status: 'paid' | 'unpaid', actor: Actor, ip?: string) {
     const [d] = await this.db.select().from(safDues).where(eq(safDues.id, id)).limit(1);
     if (!d) throw new NotFoundException('Contribution record not found');
+    if (d.status === 'cancelled') throw new BadRequestException('A cancelled contribution cannot be changed');
     if (d.status === status) return { id, status };
     const amount = Number(d.amount);
     if (status === 'unpaid') {
@@ -278,19 +330,110 @@ export class SafService implements OnModuleInit {
       action: status === 'paid' ? 'saf_payment_recorded' : 'saf_payment_reversed',
       targetType: 'saf',
       targetId: d.schoolYear,
-      details: { amount, student: student?.code },
+      details: { amount, semester: d.semester, student: student?.code },
       ip,
     });
     await this.notifications.notifyUsers(
       [d.studentUserId],
       status === 'paid' ? 'SAF payment recorded' : 'SAF payment status changed',
       status === 'paid'
-        ? `Your SAF contribution for SY ${d.schoolYear} was marked paid. Thank you.`
-        : `Your SAF contribution for SY ${d.schoolYear} was marked unpaid.`,
+        ? `Your SAF contribution for the ${d.semester} semester of SY ${d.schoolYear} was marked paid. Thank you.`
+        : `Your SAF contribution for the ${d.semester} semester of SY ${d.schoolYear} was marked unpaid.`,
       '/app/records',
     );
     await this.refresh();
     return { id, status };
+  }
+
+  // Manual SAF citation: for example a student who registered or enrolled late.
+  async addManual(
+    dto: { studentCode: string; schoolYear: string; semester: '1st' | '2nd' | 'both'; amount?: number; reason: string },
+    actor: Actor,
+    ip?: string,
+  ) {
+    const label = dto.schoolYear.trim();
+    const reason = dto.reason.trim();
+    const [y] = await this.db.select().from(schoolYears).where(eq(schoolYears.label, label)).limit(1);
+    if (!y) throw new BadRequestException('Create this school year first, then add the student.');
+    const [student] = await this.db
+      .select({ id: users.id, studentId: users.studentId, fullName: users.fullName })
+      .from(users)
+      .where(and(eq(users.studentId, dto.studentCode.trim()), eq(users.role, 'student'), eq(users.status, 'active')))
+      .limit(1);
+    if (!student) throw new BadRequestException('No active student account has that ID');
+
+    const sems: Sem[] = dto.semester === 'both' ? ['1st', '2nd'] : [dto.semester];
+    const rows = await this.db
+      .select()
+      .from(safDues)
+      .where(and(eq(safDues.schoolYear, label), eq(safDues.studentUserId, student.id), inArray(safDues.semester, sems)));
+    const active = rows.filter((r) => r.status !== 'cancelled');
+    if (active.length) {
+      throw new ConflictException(
+        `This student already has a SAF contribution for the ${active.map((r) => r.semester).join(' and ')} semester of SY ${label}`,
+      );
+    }
+
+    const added: { semester: Sem; amount: number }[] = [];
+    await this.db.transaction(async (tx) => {
+      for (const sem of sems) {
+        const amount = dto.amount ?? Number(sem === '1st' ? y.fee1st : y.fee2nd);
+        if (!(amount > 0)) throw new BadRequestException('Enter the amount: no contribution is set for that semester');
+        const old = rows.find((r) => r.semester === sem); // a cancelled one is brought back
+        if (old) {
+          await tx
+            .update(safDues)
+            .set({ status: 'unpaid', amount: money(amount), manual: true, note: reason, paidAt: null, settledBy: null, updatedAt: new Date() })
+            .where(eq(safDues.id, old.id));
+        } else {
+          await tx.insert(safDues).values({ schoolYear: label, semester: sem, studentUserId: student.id, amount: money(amount), manual: true, note: reason });
+        }
+        added.push({ semester: sem, amount });
+      }
+    });
+
+    await this.audit.log({
+      actorId: actor.sub,
+      action: 'saf_due_added',
+      targetType: 'saf',
+      targetId: label,
+      details: { student: student.studentId, added, reason },
+      ip,
+    });
+    await this.notifications.notifyUsers(
+      [student.id],
+      'SAF contribution added',
+      `${added.map((a) => `${a.semester} semester ${fmt(a.amount)}`).join(', ')} for SY ${label}. Reason: ${reason}`,
+      '/app/records',
+    );
+    return { added, student: student.fullName };
+  }
+
+  // A mistaken or waived contribution is cancelled with a reason. It stays on record and does not count.
+  async cancelDue(id: number, reason: string, actor: Actor, ip?: string) {
+    const [d] = await this.db.select().from(safDues).where(eq(safDues.id, id)).limit(1);
+    if (!d) throw new NotFoundException('Contribution record not found');
+    if (d.status !== 'unpaid') throw new BadRequestException('Only an unpaid contribution can be cancelled. Mark a paid one unpaid first.');
+    await this.db
+      .update(safDues)
+      .set({ status: 'cancelled', note: reason.trim(), settledBy: actor.sub, updatedAt: new Date() })
+      .where(eq(safDues.id, id));
+    const [student] = await this.db.select({ code: users.studentId }).from(users).where(eq(users.id, d.studentUserId)).limit(1);
+    await this.audit.log({
+      actorId: actor.sub,
+      action: 'saf_due_cancelled',
+      targetType: 'saf',
+      targetId: d.schoolYear,
+      details: { student: student?.code, semester: d.semester, amount: Number(d.amount), reason: reason.trim() },
+      ip,
+    });
+    await this.notifications.notifyUsers(
+      [d.studentUserId],
+      'SAF contribution cancelled',
+      `Your ${d.semester} semester contribution for SY ${d.schoolYear} was cancelled. Reason: ${reason.trim()}`,
+      '/app/records',
+    );
+    return { id, status: 'cancelled' };
   }
 
   // The officer sets the new total allocation. The difference is saved as a recorded adjustment.
@@ -324,19 +467,22 @@ export class SafService implements OnModuleInit {
     return rows.map((r) => ({ id: r.a.id, delta: Number(r.a.delta), reason: r.a.reason, by: r.by, createdAt: r.a.createdAt }));
   }
 
-  // The student's own contribution records.
+  // The student's own contribution records, all school years and semesters.
   async myDues(actor: Actor) {
-    const latest = await this.latestLabel();
-    if (latest) {
-      const [y] = await this.db.select().from(schoolYears).where(eq(schoolYears.label, latest)).limit(1);
-      if (y && Number(y.feePerStudent) > 0) {
-        await this.db
-          .insert(safDues)
-          .values({ schoolYear: latest, studentUserId: actor.sub, amount: money(Number(y.feePerStudent)) })
-          .onConflictDoNothing();
-      }
-    }
-    const rows = await this.db.select().from(safDues).where(eq(safDues.studentUserId, actor.sub)).orderBy(desc(safDues.schoolYear));
-    return rows.map((d) => ({ id: d.id, schoolYear: d.schoolYear, amount: Number(d.amount), status: d.status, paidAt: d.paidAt }));
+    const rows = await this.db
+      .select()
+      .from(safDues)
+      .where(eq(safDues.studentUserId, actor.sub))
+      .orderBy(desc(safDues.schoolYear), asc(safDues.semester));
+    return rows.map((d) => ({
+      id: d.id,
+      schoolYear: d.schoolYear,
+      semester: d.semester,
+      amount: Number(d.amount),
+      status: d.status,
+      paidAt: d.paidAt,
+      manual: d.manual,
+      note: d.note,
+    }));
   }
 }

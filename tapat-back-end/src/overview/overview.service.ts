@@ -199,7 +199,7 @@ export class OverviewService {
           break;
         case 'school_year_created':
           label = 'SCHOOL YEAR OPENED';
-          text = `SY ${l.targetId} was opened with a SAF contribution of ${peso(Number(d.fee ?? 0))} per student`;
+          text = `SY ${l.targetId} was opened with SAF contributions of ${peso(Number(d.fee1st ?? d.fee ?? 0))} (1st semester) and ${peso(Number(d.fee2nd ?? d.fee ?? 0))} (2nd semester) per student`;
           break;
         case 'saf_allocation_set':
           label = 'SAF ALLOCATION';
@@ -223,6 +223,7 @@ export class OverviewService {
     return { items, hasMore };
   }
 }
+
 
 
 

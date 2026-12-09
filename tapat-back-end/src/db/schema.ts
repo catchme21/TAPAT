@@ -186,12 +186,14 @@ export const attendanceSheets = pgTable("attendance_sheets", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export const safDueStatus = pgEnum("saf_due_status", ["unpaid", "paid"]);
+export const safDueStatus = pgEnum("saf_due_status", ["unpaid", "paid", "cancelled"]);
 
 export const schoolYears = pgTable("school_years", {
   id: serial("id").primaryKey(),
   label: text("label").notNull().unique(),
   feePerStudent: numeric("fee_per_student", { precision: 12, scale: 2 }).notNull().default("0"),
+  fee1st: numeric("fee_1st", { precision: 12, scale: 2 }).notNull().default("0"),
+  fee2nd: numeric("fee_2nd", { precision: 12, scale: 2 }).notNull().default("0"),
   createdBy: integer("created_by").notNull().references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
@@ -201,15 +203,18 @@ export const safDues = pgTable(
   {
     id: serial("id").primaryKey(),
     schoolYear: text("school_year").notNull(),
+    semester: semester("semester").notNull().default("1st"),
     studentUserId: integer("student_user_id").notNull().references(() => users.id),
     amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
     status: safDueStatus("status").notNull().default("unpaid"),
+    manual: boolean("manual").notNull().default(false),
+    note: text("note"),
     paidAt: timestamp("paid_at"),
     settledBy: integer("settled_by").references(() => users.id),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
-  (t) => [unique("saf_dues_year_student").on(t.schoolYear, t.studentUserId)],
+  (t) => [unique("saf_dues_year_sem_student").on(t.schoolYear, t.semester, t.studentUserId)],
 );
 
 export const safAdjustments = pgTable("saf_adjustments", {
@@ -233,3 +238,4 @@ export const attendanceRecords = pgTable(
   },
   (t) => [unique("attendance_project_student_date").on(t.projectId, t.studentUserId, t.eventDate)],
 );
+

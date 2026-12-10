@@ -13,6 +13,7 @@ import { Placeholder } from './pages/Placeholders'
 import Projects from './pages/Projects'
 import Records from './pages/Records'
 import SafManagement from './pages/SafManagement'
+import SchoolYears from './pages/SchoolYears'
 import SecurityLog from './pages/SecurityLog'
 import SignIn from './pages/SignIn'
 import Users from './pages/Users'
@@ -48,6 +49,7 @@ export default function App() {
           <Route element={<RequireRole roles={['system_admin']} />}>
             <Route path="users" element={<Users />} />
             <Route path="security" element={<SecurityLog />} />
+            <Route path="years" element={<SchoolYears />} />
           </Route>
           <Route path="password" element={<ChangePassword />} />
           <Route path="*" element={<Navigate to="/app" replace />} />
@@ -57,6 +59,8 @@ export default function App() {
     </Routes>
   )
 }
+
+
 
 
 

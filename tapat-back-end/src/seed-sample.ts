@@ -1,6 +1,7 @@
 ﻿import 'dotenv/config';
 import { randomUUID } from 'crypto';
 import { Pool } from 'pg';
+import { poolConfig } from './db/connection';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { eq, inArray } from 'drizzle-orm';
 import { expenses, projects, safAllocations, users, type Deliverable } from './db/schema';
@@ -8,7 +9,7 @@ import { expenses, projects, safAllocations, users, type Deliverable } from './d
 const d = (label: string, done: boolean, signoff = false): Deliverable => ({ id: randomUUID(), label, done, signoff });
 
 async function main() {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = new Pool(poolConfig());
   const db = drizzle({ client: pool });
 
   const existing = await db.select({ id: projects.id }).from(projects).limit(1);
@@ -92,3 +93,5 @@ async function main() {
   console.log('Sample projects added.');
 }
 main();
+
+

@@ -7,7 +7,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "db:generate": "drizzle-kit generate --config=drizzle.config.ts",
-    "db:migrate": "drizzle-kit migrate --config=drizzle.config.ts",
+    "db:migrate": "tsx src/migrate.ts",
     "db:seed": "tsx src/seed.ts",
     "build": "nest build",
     "deploy": "nest deploy",
@@ -67,3 +67,4 @@
     "typescript": "^6.0.2"
   }
 }
+

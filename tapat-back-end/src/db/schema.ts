@@ -1,4 +1,4 @@
-﻿import { boolean, date, integer, jsonb, numeric, pgEnum, pgTable, serial, text, timestamp, unique } from "drizzle-orm/pg-core";
+﻿import { boolean, date, integer, jsonb, numeric, pgEnum, pgTable, serial, text, timestamp, unique, customType } from "drizzle-orm/pg-core";
 
 export const userRole = pgEnum("user_role", [
   "student",
@@ -239,3 +239,17 @@ export const attendanceRecords = pgTable(
   (t) => [unique("attendance_project_student_date").on(t.projectId, t.studentUserId, t.eventDate)],
 );
 
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return "bytea";
+  },
+});
+
+// A copy of every uploaded file, so a host that wipes its disk (like Render's free plan) loses nothing.
+export const storedFiles = pgTable("stored_files", {
+  id: serial("id").primaryKey(),
+  storedName: text("stored_name").notNull().unique(),
+  data: bytea("data").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});

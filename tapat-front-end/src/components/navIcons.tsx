@@ -93,8 +93,10 @@ export const NAV_ICONS: Record<string, () => ReactElement> = {
   '/app/records': FileCheckIcon,
   '/app/voice': ChatPlusIcon,
   '/app/events': CalendarIcon,
+  '/app/years': CalendarIcon,
   '/app/audit': LedgerIcon,
   '/app/users': UsersIcon,
   '/app/security': ShieldIcon,
 }
+
 

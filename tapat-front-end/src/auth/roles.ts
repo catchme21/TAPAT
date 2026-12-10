@@ -31,14 +31,17 @@ const AUDIT = { to: '/app/audit', label: 'System Audit Trail' }
 const USERS = { to: '/app/users', label: 'User Management' }
 const SAF = { to: '/app/saf', label: 'SAF Management' }
 const SECURITY = { to: '/app/security', label: 'Security Log' }
+const YEARS = { to: '/app/years', label: 'School Years' }
 
 export const NAV: Record<Role, NavItem[]> = {
   student: [OVERVIEW, PROJECTS, RECORDS, VOICE, EVENTS, AUDIT],
   officer: [OVERVIEW, PROJECTS, SAF, RECORDS, VOICE, EVENTS, AUDIT],
   instructor: [OVERVIEW, PROJECTS, VOICE, EVENTS, AUDIT],
   admin_dean: [OVERVIEW, PROJECTS, VOICE, EVENTS, AUDIT], // the Dean cannot manage users
-  system_admin: [USERS, SECURITY], // the System Administrator only manages accounts and roles
+  system_admin: [USERS, SECURITY, YEARS], // the System Administrator only manages accounts and roles
 }
+
+
 
 
 

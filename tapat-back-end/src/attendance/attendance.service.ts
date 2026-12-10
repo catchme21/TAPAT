@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import { mkdir, unlink, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { AuditService } from '../audit/audit.service';
+import { FileStoreService } from '../files/file-store.service';
 import { DRIZZLE } from '../db/db.module';
 import type { DB } from '../db/db.module';
 import { attendanceRecords, attendanceSheets, projects, users } from '../db/schema';
@@ -34,6 +35,7 @@ export class AttendanceService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DB,
     private readonly audit: AuditService,
+    private readonly files: FileStoreService,
   ) {}
 
   // Attendance is a list of the students who attended. Nobody is cited here:
@@ -78,6 +80,7 @@ export class AttendanceService {
       path = join(DIR, storedName);
       await mkdir(DIR, { recursive: true });
       await writeFile(path, file.buffer, { flag: 'wx' });
+      await this.files.save(storedName, file.buffer);
     }
 
     try {
@@ -122,7 +125,10 @@ export class AttendanceService {
       });
       return result;
     } catch (e) {
-      if (path) await unlink(path).catch(() => undefined);
+      if (path) {
+        await unlink(path).catch(() => undefined);
+        await this.files.remove([storedName]);
+      }
       throw e;
     }
   }
@@ -168,6 +174,13 @@ export class AttendanceService {
   async getFile(id: number) {
     const [s] = await this.db.select().from(attendanceSheets).where(eq(attendanceSheets.id, id)).limit(1);
     if (!s) throw new NotFoundException('File not found');
-    return { path: join(DIR, s.storedName), mimeType: s.mimeType };
+    const p = join(DIR, s.storedName);
+    await this.files.restore(p, s.storedName);
+    return { path: p, mimeType: s.mimeType };
   }
 }
+
+
+
+
+

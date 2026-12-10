@@ -2,8 +2,9 @@
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 import { mkdir, unlink, writeFile } from 'fs/promises';
-import { join } from 'path';
+import { basename, join } from 'path';
 import { AuditService } from '../audit/audit.service';
+import { FileStoreService } from '../files/file-store.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { DRIZZLE } from '../db/db.module';
 import type { DB } from '../db/db.module';
@@ -48,6 +49,7 @@ export class ParticipationService {
     @Inject(DRIZZLE) private readonly db: DB,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly files: FileStoreService,
   ) {}
 
   private log(actor: Actor, action: string, targetType: string, targetId: number, details?: Record<string, unknown>, ip?: string) {
@@ -245,6 +247,7 @@ export class ParticipationService {
         const storedName = `${randomUUID()}.${kind.ext}`;
         await writeFile(join(UPLOAD_DIR, storedName), f.buffer, { flag: 'wx' });
         written.push(join(UPLOAD_DIR, storedName));
+        await this.files.save(storedName, f.buffer);
         rows.push({ storedName, originalName: f.originalname.slice(0, 200), mimeType: kind.mime, sizeBytes: f.size });
       }
 
@@ -275,6 +278,7 @@ export class ParticipationService {
     } catch (e) {
       // Nothing is kept if saving failed halfway.
       await Promise.all(written.map((p) => unlink(p).catch(() => undefined)));
+      await this.files.remove(written.map((p) => basename(p)));
       throw e;
     }
   }
@@ -288,7 +292,9 @@ export class ParticipationService {
       .where(eq(submissionFiles.id, id))
       .limit(1);
     if (!row || !(isReviewer(actor) || row.ownerId === actor.sub)) throw new NotFoundException('File not found');
-    return { path: join(UPLOAD_DIR, row.f.storedName), mimeType: row.f.mimeType };
+    const path = join(UPLOAD_DIR, row.f.storedName);
+    await this.files.restore(path, row.f.storedName);
+    return { path, mimeType: row.f.mimeType };
   }
 
   async decide(id: number, dto: DecideDto, actor: Actor, ip?: string) {
@@ -316,6 +322,12 @@ export class ParticipationService {
     return { id, status: dto.decision };
   }
 }
+
+
+
+
+
+
 
 
 
